@@ -92,7 +92,9 @@ $$;
 -- ------------------------------------------------------------
 -- 2. Приватные Realtime-каналы
 -- ------------------------------------------------------------
-alter table realtime.messages enable row level security;
+-- В Supabase RLS на realtime.messages уже включён платформой, а таблица
+-- принадлежит supabase_realtime_admin. ALTER TABLE здесь не нужен и упадёт
+-- с 42501; достаточно политик.
 
 drop policy if exists wiki_collab_select on realtime.messages;
 create policy wiki_collab_select on realtime.messages
