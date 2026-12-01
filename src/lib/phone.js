@@ -17,6 +17,11 @@ function nationalDigits(value) {
 }
 
 export function formatPhone(value) {
+  const rawDigits = phoneDigits(value);
+  // Внутренний номер: 2–5 цифр без кода страны. Оставляем как есть.
+  if (rawDigits.length > 0 && rawDigits.length <= 5 && !['7', '8'].includes(rawDigits[0])) {
+    return rawDigits;
+  }
   const digits = nationalDigits(value);
   if (!digits) return '';
 
@@ -31,6 +36,10 @@ export function formatPhone(value) {
 
 /** Ссылка tel: для клика по номеру */
 export function phoneHref(value) {
-  const digits = nationalDigits(value);
-  return digits ? `tel:+7${digits}` : null;
+  const digits = phoneDigits(value);
+  if (!digits) return null;
+  // Внутренний номер не звонится через tel:.
+  if (digits.length <= 5 && !['7', '8'].includes(digits[0])) return null;
+  const national = nationalDigits(value);
+  return national ? `tel:+7${national}` : null;
 }

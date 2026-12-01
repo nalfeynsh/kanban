@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Trash2, UserPlus, Users } from 'lucide-react';
+import { Loader2, Search, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import Avatar from './Avatar';
 
@@ -10,12 +10,17 @@ export default function ProjectMembersPanel({ project, members = [], currentUser
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  const [addId, setAddId] = useState('');
-  const [addRole, setAddRole] = useState('member');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [selectedIds, setSelectedIds] = useState([]);
 
   const byId = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
   const memberIds = useMemo(() => new Set(rows.map((row) => row.profile_id)), [rows]);
   const candidates = members.filter((member) => !memberIds.has(member.id) && member.id !== project?.owner_id);
+  const visibleCandidates = candidates.filter((member) => {
+    const haystack = `${member.full_name || ''} ${member.work_email || ''} ${member.email || ''}`.toLowerCase();
+    return !query.trim() || haystack.includes(query.trim().toLowerCase());
+  });
 
   const reload = async () => {
     if (!project?.id) return;
@@ -50,19 +55,30 @@ export default function ProjectMembersPanel({ project, members = [], currentUser
     return () => { active = false; };
   }, [project?.id]);
 
-  const addMember = async () => {
-    if (!addId || !project?.id) return;
+  const addSelected = async () => {
+    if (!selectedIds.length || !project?.id) return;
     setBusy('add');
     setError('');
     const { error: addError } = await supabase
       .from('project_members')
-      .upsert({ project_id: project.id, profile_id: addId, role: addRole }, { onConflict: 'project_id,profile_id' });
+      .upsert(
+        selectedIds.map((profileId) => ({ project_id: project.id, profile_id: profileId, role: 'member' })),
+        { onConflict: 'project_id,profile_id' },
+      );
     setBusy('');
     if (addError) setError(addError.message);
     else {
-      setAddId('');
+      setSelectedIds([]);
+      setPickerOpen(false);
+      setQuery('');
       await reload();
     }
+  };
+
+  const toggleCandidate = (profileId) => {
+    setSelectedIds((prev) => (
+      prev.includes(profileId) ? prev.filter((id) => id !== profileId) : [...prev, profileId]
+    ));
   };
 
   const changeRole = async (profileId, role) => {
@@ -140,21 +156,82 @@ export default function ProjectMembersPanel({ project, members = [], currentUser
         </div>
       )}
       {canManage && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          <select value={addId} onChange={(event) => setAddId(event.target.value)} className="glass-input min-w-0 flex-1 !py-1 !text-[0.65rem]">
-            <option value="">Добавить сотрудника</option>
-            {candidates.map((member) => <option key={member.id} value={member.id}>{member.full_name || member.work_email || 'Сотрудник'}</option>)}
-          </select>
-          <select value={addRole} onChange={(event) => setAddRole(event.target.value)} className="glass-input !w-32 !py-1 !text-[0.65rem]">
-            <option value="member">Сотрудник</option>
-            <option value="manager">Руководитель</option>
-          </select>
-          <button type="button" onClick={addMember} disabled={!addId || busy === 'add'} className="glass-btn !px-2 !py-1 !text-[0.62rem]">
-            {busy === 'add' ? <Loader2 size={11} className="animate-spin" /> : <UserPlus size={11} />} Добавить
+        <div className="mt-2">
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            className="glass-btn w-full !justify-center !px-2 !py-1.5 !text-[0.65rem]"
+          >
+            <UserPlus size={12} /> Добавить участников
           </button>
+          <p className="mt-1 text-[0.58rem] text-slate-500 dark:text-slate-400">
+            Показываются только участники этого проекта. Роль на проекте не меняет роль в сервисе.
+          </p>
         </div>
       )}
       {error && <p className="mt-1 text-[0.62rem] text-rose-600 dark:text-rose-300">{error}</p>}
+
+      {pickerOpen && canManage && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setPickerOpen(false);
+        }}>
+          <div className="glass-panel w-full max-w-lg rounded-3xl p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">Добавить участников проекта</p>
+                <p className="mt-0.5 text-[0.65rem] text-slate-500 dark:text-slate-400">
+                  Отметьте сотрудников — они станут участниками проекта с ролью «Сотрудник».
+                </p>
+              </div>
+              <button type="button" onClick={() => setPickerOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-white/60 dark:hover:bg-white/10" title="Закрыть">
+                <X size={16} />
+              </button>
+            </div>
+
+            <label className="mt-3 flex items-center gap-2 rounded-xl border border-slate-300/60 bg-white/60 px-2.5 py-1.5 dark:border-white/10 dark:bg-white/5">
+              <Search size={13} className="text-slate-400" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Найти сотрудника"
+                className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400"
+              />
+            </label>
+
+            <div className="scrollbar-slim mt-2 max-h-72 space-y-1 overflow-y-auto">
+              {visibleCandidates.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-300/60 px-3 py-6 text-center text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
+                  {candidates.length === 0 ? 'Все сотрудники уже добавлены в проект.' : 'Ничего не найдено.'}
+                </p>
+              ) : visibleCandidates.map((member) => (
+                <label key={member.id} className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/45 bg-white/35 px-2.5 py-2 hover:bg-white/60 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.includes(member.id)}
+                    onChange={() => toggleCandidate(member.id)}
+                    className="h-4 w-4 accent-indigo-500"
+                  />
+                  <Avatar name={member.full_name} color={member.color} src={member.avatar_url} className="h-6 w-6 text-[0.5rem]" />
+                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-700 dark:text-slate-200">
+                    {member.full_name || member.work_email || 'Сотрудник'}
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <span className="text-[0.65rem] text-slate-500 dark:text-slate-400">Выбрано: {selectedIds.length}</span>
+              <div className="flex gap-1.5">
+                <button type="button" onClick={() => setPickerOpen(false)} className="glass-btn !px-3 !py-1.5 !text-xs">Отмена</button>
+                <button type="button" onClick={addSelected} disabled={!selectedIds.length || busy === 'add'} className="glass-btn glass-btn-primary !px-3 !py-1.5 !text-xs">
+                  {busy === 'add' ? <Loader2 size={13} className="animate-spin" /> : <UserPlus size={13} />}
+                  Добавить{selectedIds.length > 1 ? ` (${selectedIds.length})` : ''}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

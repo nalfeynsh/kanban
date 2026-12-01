@@ -50,17 +50,20 @@ function toDateOnly(date) {
 export default function CalendarView({
   tasks = [],
   meetings = [],
+  santaEvents = [],
   numberById,
   onTaskClick,
   onMeetingClick,
+  onSantaClick,
   onSlotSelect,
   onTaskDateChange,
   onMeetingDateChange,
   currentUserId,
+  compact = false,
 }) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [periodTitle, setPeriodTitle] = useState('');
-  const [activeView, setActiveView] = useState('dayGridMonth');
+  const [activeView, setActiveView] = useState(compact ? 'timeGridDay' : 'dayGridMonth');
   const calendarRef = useRef(null);
 
   const taskEvents = tasks.flatMap((task) => {
@@ -138,7 +141,7 @@ export default function CalendarView({
       };
     });
 
-  const events = [...taskEvents, ...meetingEvents];
+  const events = [...taskEvents, ...meetingEvents, ...santaEvents];
 
   const changeView = (view) => {
     setActiveView(view);
@@ -164,6 +167,10 @@ export default function CalendarView({
 
   /** Перетаскивание задачи на другой день/время: сдвигаем сроки и сохраняем */
   const handleEventDrop = async (info) => {
+    if (info.event.extendedProps?.isSanta) {
+      info.revert();
+      return;
+    }
     if (info.event.extendedProps?.isMeeting) {
       const meeting = meetings.find((item) => item.id === info.event.extendedProps.meetingId);
       if (
@@ -240,8 +247,12 @@ export default function CalendarView({
   };
 
   return (
-    <div className="calendar-container scrollbar-slim mx-auto flex h-[calc(100vh-140px)] max-w-6xl flex-col overflow-auto rounded-3xl p-4">
-      <div className="mb-4 flex flex-wrap items-center gap-2 px-1">
+    <div
+      className={`calendar-container scrollbar-slim mx-auto flex flex-col overflow-auto rounded-3xl p-4 ${
+        compact ? 'calendar-compact' : 'h-[calc(100vh-140px)] max-w-6xl'
+      }`}
+    >
+      <div className={`flex flex-wrap items-center gap-2 px-1 ${compact ? 'mb-2' : 'mb-4'}`}>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -310,18 +321,23 @@ export default function CalendarView({
         <FullCalendar
           ref={calendarRef}
           plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
-          initialView="dayGridMonth"
+          initialView={compact ? 'timeGridDay' : 'dayGridMonth'}
           locale="ru"
           firstDay={1}
           selectable
           selectMirror
           select={handleSelect}
           editable
+          allDaySlot={events.some((event) => event.allDay)}
           eventDurationEditable={false}
           eventDragMinDistance={5}
           eventDrop={handleEventDrop}
           events={events}
           eventClick={(info) => {
+            if (info.event.extendedProps?.isSanta) {
+              if (onSantaClick) onSantaClick(info.event.extendedProps.gameId);
+              return;
+            }
             if (info.event.extendedProps?.isMeeting) {
               const meeting = meetings.find((item) => item.id === info.event.extendedProps.meetingId);
               if (meeting && onMeetingClick) onMeetingClick(meeting);

@@ -17,4 +17,46 @@ pnpm-debug.log*
 
 # Редакторы
 .vscode/*
-!.vscode/extensions.json.layero/
+!.vscode/extensions.json
+
+# Локальная привязка Layero и handoff-материалы
+.layero/
+HandOff/
+
+# Android / iOS сборка
+*.jks
+*.keystore
+android/keystore.properties
+android/local.properties
+android/.gradle/
+android/app/build/
+android/build/
+android/app/src/main/assets/public/
+android/capacitor-cordova-android-plugins/
+ios/App/App/public/
+ios/App/Pods/
+artifacts/
+
+# Логи
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+deploy/livekit/*.log
+
+# macOS
+.DS_Store
+
+# LiveKit local binaries / secrets
+deploy/livekit/bin/
+deploy/livekit/.env.local
+deploy/livekit/livekit.local.yaml
+
+# Лёгкая WebView-сборка
+dist-native/
+build-native/
+native-android/assets/public/
+
+# Oracle LiveKit deployment secrets
+deploy/livekit/oracle-free/.env
+deploy/livekit/oracle-free/livekit.yaml

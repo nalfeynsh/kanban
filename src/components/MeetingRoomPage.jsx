@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   ArrowLeft,
   Circle,
+  LayoutDashboard,
   Loader2,
   MessageCircle,
   MicOff,
@@ -12,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import { apiUrl, openExternal } from '../lib/appConfig';
 import { formatDue } from '../lib/format';
 import MeetingChatModal from './MeetingChatModal';
 
@@ -55,7 +57,7 @@ function loadJitsiApi(domain) {
   });
 }
 
-export default function MeetingRoomPage({ token, profile, userEmail, currentUserId, members = [], onExit }) {
+export default function MeetingRoomPage({ token, projectId, projects = [], profile, userEmail, currentUserId, members = [], onExit }) {
   const containerRef = useRef(null);
   const apiRef = useRef(null);
   const [meeting, setMeeting] = useState(null);
@@ -65,6 +67,7 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
   const [roomError, setRoomError] = useState('');
   const [jitsiRetry, setJitsiRetry] = useState(0);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [isBoardPickerOpen, setIsBoardPickerOpen] = useState(false);
   const [isPresent, setIsPresent] = useState(false);
   const attendanceTimerRef = useRef(null);
   const attendanceJoinedRef = useRef(false);
@@ -81,6 +84,8 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
   const recordChunksRef = useRef([]);
   const recordTimerRef = useRef(null);
   const recordStartedAtRef = useRef(0);
+  const liveKitRef = useRef(null);
+  const recordingFromLiveKitRef = useRef(false);
 
   const displayName = profile?.full_name || userEmail?.split('@')[0] || 'Сотрудник';
   const roomName = useMemo(() => `kanban-${token}`, [token]);
@@ -168,25 +173,48 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
       setRecordingNotice('Не удалось определить встречу или пользователя');
       return;
     }
-    if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === 'undefined') {
-      setRecordingNotice('Браузер не поддерживает запись экрана');
+    if (typeof MediaRecorder === 'undefined') {
+      setRecordingNotice('Браузер не поддерживает запись');
       return;
     }
 
     setRecordingNotice('');
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 30 },
-        audio: true,
-        preferCurrentTab: true,
-      });
+      let stream = null;
+      recordingFromLiveKitRef.current = false;
+      if (liveKitUrl && liveKitRef.current?.createRecordingStream) {
+        stream = await liveKitRef.current.createRecordingStream();
+        if (!stream) {
+          setRecordingNotice('Не удалось подготовить запись комнаты.');
+          return;
+        }
+        recordingFromLiveKitRef.current = true;
+      } else {
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+          setRecordingNotice('Браузер не поддерживает запись экрана');
+          return;
+        }
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: 30 },
+          audio: true,
+          preferCurrentTab: true,
+        });
+      }
       const mimeCandidates = [
+        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+        'video/mp4',
         'video/webm;codecs=vp9,opus',
         'video/webm;codecs=vp8,opus',
         'video/webm',
       ];
       const mimeType = mimeCandidates.find((type) => MediaRecorder.isTypeSupported?.(type));
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const recorder = mimeType
+        ? new MediaRecorder(stream, {
+            mimeType,
+            videoBitsPerSecond: 4_000_000,
+            audioBitsPerSecond: 128_000,
+          })
+        : new MediaRecorder(stream);
 
       recordChunksRef.current = [];
       recordStartedAtRef.current = Date.now();
@@ -203,9 +231,14 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
           window.clearInterval(recordTimerRef.current);
           recordTimerRef.current = null;
         }
-        recordStreamRef.current?.getTracks().forEach((track) => track.stop());
+        if (!recordingFromLiveKitRef.current) {
+          recordStreamRef.current?.getTracks().forEach((track) => track.stop());
+        } else {
+          void liveKitRef.current?.releaseRecordingStream?.();
+        }
         recordStreamRef.current = null;
         recorderRef.current = null;
+        recordingFromLiveKitRef.current = false;
 
         const chunks = recordChunksRef.current;
         recordChunksRef.current = [];
@@ -219,31 +252,20 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
           const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
           const mimeType = blob.type.split(';')[0] || 'video/webm';
           const extension = mimeType.includes('mp4') ? 'mp4' : 'webm';
-          const path = `${meeting.id}/${currentUserId}/${crypto.randomUUID()}.${extension}`;
-          const fileName = `Запись встречи ${new Date().toLocaleString('ru-RU')}.${extension}`;
-          const { error: uploadError } = await supabase.storage
-            .from('meeting-recordings')
-            .upload(path, blob, { contentType: mimeType, upsert: false });
-          if (uploadError) {
-            setRecordingNotice(`Не удалось загрузить запись: ${uploadError.message}`);
-            return;
-          }
-
-          const { error: rowError } = await supabase.from('meeting_recordings').insert({
-            meeting_id: meeting.id,
-            author_id: currentUserId,
-            path,
-            file_name: fileName,
-            mime_type: mimeType,
-            size_bytes: blob.size,
-            duration_seconds: duration,
-          });
-          if (rowError) {
-            setRecordingNotice(`Файл загружен, но не привязан к встрече: ${rowError.message}`);
-            return;
-          }
-
-          setRecordingNotice(`Запись сохранена (${formatClock(duration)}). Скачать её можно в деталях встречи.`);
+          const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+          const fileName = `Запись встречи ${stamp}.${extension}`;
+          const objectUrl = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = objectUrl;
+          link.download = fileName;
+          link.rel = 'noopener';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+          setRecordingNotice(
+            `Запись сохранена на компьютер: ${fileName} (${formatClock(duration)}).`,
+          );
         } finally {
           setRecordingBusy(false);
         }
@@ -293,7 +315,7 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/vks/status', { headers: { Accept: 'application/json' } })
+    fetch(apiUrl('/api/vks/status'), { headers: { Accept: 'application/json' } })
       .then((response) => (response.ok ? response.json() : {}))
       .catch(() => ({}))
       .then((config) => {
@@ -318,7 +340,7 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
       } else if (!data) {
         setError('Встреча не найдена или у вас нет доступа.');
       } else if (data.external_join_url) {
-        window.location.replace(data.external_join_url);
+        openExternal(data.external_join_url);
         return;
       } else if (data.status === 'cancelled') {
         setError('Эта встреча отменена организатором.');
@@ -549,6 +571,15 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
         </button>
         <button
           type="button"
+          onClick={() => setIsBoardPickerOpen(true)}
+          className="glass-btn !px-2.5 !py-1.5 !text-xs"
+          title="Открыть командную доску проекта"
+        >
+          <LayoutDashboard size={15} />
+          <span className="hidden sm:inline">Доска</span>
+        </button>
+        <button
+          type="button"
           onClick={() => setIsChatOpen(true)}
           className="glass-btn !px-2.5 !py-1.5 !text-xs"
           title="Чат встречи"
@@ -672,9 +703,13 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
             }
           >
             <LiveKitMeetingRoom
+              ref={liveKitRef}
               roomToken={token}
               onConnected={joinLiveKitAttendance}
               onDisconnected={leaveLiveKitAttendance}
+              onExit={onExit}
+              canModerate={canModerate}
+              displayName={displayName}
             />
           </Suspense>
         ) : (
@@ -702,7 +737,7 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
                 <button
                   type="button"
                   onClick={() =>
-                    window.open(`https://${jitsiDomain}/${roomName}`, '_blank', 'noopener,noreferrer')
+                    openExternal(`https://${jitsiDomain}/${roomName}`)
                   }
                   className="glass-btn !px-3 !py-1.5 !text-xs"
                 >
@@ -713,6 +748,84 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
           </div>
         )}
       </div>
+
+      {isBoardPickerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={() => setIsBoardPickerOpen(false)}
+        >
+          <div
+            className="board-picker-panel w-full max-w-md overflow-hidden rounded-3xl border border-slate-300/60 shadow-2xl dark:border-white/20"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+              <div>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">С какой доски начать?</p>
+                <p className="mt-0.5 text-[0.65rem] text-slate-500 dark:text-slate-400">
+                  Выберите проект — доска откроется в новой вкладке
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBoardPickerOpen(false)}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+                aria-label="Закрыть выбор доски"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="max-h-[60vh] space-y-1 overflow-y-auto p-2">
+              {projects.length === 0 ? (
+                <p className="px-3 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Нет доступных проектов.
+                </p>
+              ) : (
+                projects.map((project) => {
+                  const disabled = project.module_whiteboard_enabled === false;
+                  return (
+                    <button
+                      key={project.id}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => {
+                        setIsBoardPickerOpen(false);
+                        window.open(
+                          `/?project=${encodeURIComponent(project.id)}#whiteboard`,
+                          '_blank',
+                          'noopener',
+                        );
+                      }}
+                      className={`flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-colors ${
+                        disabled
+                          ? 'cursor-not-allowed border-slate-200 bg-slate-100 opacity-60 dark:border-white/5 dark:bg-white/[0.02]'
+                          : project.id === projectId
+                            ? 'border-sky-400/70 bg-sky-50 hover:bg-sky-100 dark:border-sky-400/50 dark:bg-sky-500/10 dark:hover:bg-sky-500/20'
+                            : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200">
+                        <LayoutDashboard size={16} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-semibold text-slate-900 dark:text-white">
+                          {project.name}
+                        </span>
+                        <span className="block text-[0.62rem] text-slate-500 dark:text-slate-400">
+                          {disabled
+                            ? 'Доска отключена в проекте'
+                            : project.id === projectId
+                              ? 'Текущий проект'
+                              : 'Командная доска'}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {isChatOpen && (
         <MeetingChatModal
@@ -725,3 +838,4 @@ export default function MeetingRoomPage({ token, profile, userEmail, currentUser
     </div>
   );
 }
+

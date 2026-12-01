@@ -12,10 +12,12 @@ export const FEATURE_KEYS = [
   'chat',
   'gantt',
   'whiteboard',
+  'wiki',
   'calendar',
   'analytics',
   'notifications',
   'secret_santa',
+  'polls',
 ];
 
 export const DEFAULT_FEATURES = {

@@ -14,6 +14,7 @@ import {
 import Avatar from './Avatar';
 import { supabase } from '../supabaseClient';
 import { formatDue } from '../lib/format';
+import { openExternal } from '../lib/appConfig';
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
@@ -269,7 +270,7 @@ export default function MeetingChatModal({ meeting, currentUserId, members = [],
                           {isImage && url ? (
                             <button
                               type="button"
-                              onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}
+                              onClick={() => openExternal(url)}
                               className="block overflow-hidden rounded-xl border border-slate-300/50 dark:border-white/10"
                               title="Открыть изображение"
                             >

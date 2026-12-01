@@ -9,25 +9,29 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { AlertTriangle, X, ListChecks, AlarmClock, UserRound, Loader2, LayoutGrid, CheckSquare } from 'lucide-react';
+import { AlertTriangle, X, ListChecks, AlarmClock, UserRound, UserCheck, Loader2, LayoutGrid, CheckSquare, ArrowLeft, WifiOff } from 'lucide-react';
 
 import Header from './components/Header';
+import ProjectSwitcher from './components/ProjectSwitcher';
 import Column from './components/Column';
-import CalendarView from './components/CalendarView';
-import GanttView from './components/GanttView';
-import WhiteboardView from './features/whiteboard/WhiteboardView';
 import GanttSprintsModal from './components/GanttSprintsModal';
 import GanttScrumModal from './components/GanttScrumModal';
 import GanttCalendarModal from './components/GanttCalendarModal';
+import ProjectsModal from './components/ProjectsModal';
+import ProjectCreateWizard from './components/ProjectCreateWizard';
 import TaskDetailModal from './components/TaskDetailModal';
 import LoginPage from './components/LoginPage';
+import ResetPasswordPage from './components/ResetPasswordPage';
 import ProfileModal from './components/ProfileModal';
 import WelcomePasswordModal from './components/WelcomePasswordModal';
+import ErrorBoundary from './components/ErrorBoundary';
 import ArchiveModal from './components/ArchiveModal';
 import TeamModal from './components/TeamModal';
-import ProjectsModal from './components/ProjectsModal';
+import StartPage from './components/StartPage';
 import ProjectWorkflowModal from './components/ProjectWorkflowModal';
 import MemberProfileModal from './components/MemberProfileModal';
+import PollsModal from './components/PollsModal';
+import AdminPasswordResetModal from './components/AdminPasswordResetModal';
 import BulkActions from './components/BulkActions';
 import ChatModal from './components/ChatModal';
 import HelpModal from './components/HelpModal';
@@ -42,6 +46,13 @@ import MeetingRoomPage from './components/MeetingRoomPage';
 import GuestMeetingPage from './components/GuestMeetingPage';
 import VkAuthPage from './components/VkAuthPage';
 import MobilePrototype from './components/MobilePrototype';
+import MobileHeader from './components/mobile/MobileHeader';
+import MobileTabBar from './components/mobile/MobileTabBar';
+import MobileBoard from './components/mobile/MobileBoard';
+import MobileMoreSheet from './components/mobile/MobileMoreSheet';
+import { applyNativeTheme, hideSplash, initNativeChrome, isNativeApp } from './lib/native';
+import { handleMobileBack, setMobileBackFallback } from './lib/mobileBack';
+import { FORCED_NATIVE, openExternal } from './lib/appConfig';
 import {
   playChime,
   requestNotifications,
@@ -55,12 +66,16 @@ import { buildTaskQuote, stripTaskMarker } from './lib/quote';
 import {
   fetchProjects,
   PROJECT_STORAGE_KEY,
+  LAST_PROJECT_STORAGE_PREFIX,
+  MAIN_PROJECT_ID,
   fetchProjectNotices,
   markProjectNoticeRead,
   softDeleteProject,
   restoreProject,
 } from './lib/projects';
 import { DEFAULT_FEATURES, fetchFeatureFlags, readPersonalFeatures, rowsToFeatures, writePersonalFeature } from './lib/features';
+import { fetchSecretSantaGames } from './features/secret-santa/api';
+import { STATUS_LABELS as SANTA_STATUS_LABELS } from './features/secret-santa/utils';
 import {
   createNotification,
   fetchNotifications,
@@ -76,7 +91,19 @@ import { clearLocalTelegram, getLocalTelegram, setLocalTelegram } from './lib/lo
 import { applyTaskUpdates, planTaskMove } from './lib/dnd';
 
 const SecretSantaModal = lazy(() => import('./features/secret-santa/SecretSantaModal'));
-const MAIN_PROJECT_ID = '0b6a96c0-6a4b-45fe-97f0-cdf044566c74';
+const CalendarView = lazy(() => import('./components/CalendarView'));
+const GanttView = lazy(() => import('./components/GanttView'));
+const WhiteboardView = lazy(() => import('./features/whiteboard/WhiteboardView'));
+const WikiView = lazy(() => import('./features/wiki/WikiView'));
+const WikiPublicPage = lazy(() => import('./features/wiki/WikiPublicPage'));
+const MobilePreview = lazy(() => import('./components/mobile/MobilePreview'));
+
+const ViewFallback = () => (
+  <div className="flex min-h-[40vh] items-center justify-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+    <Loader2 size={20} className="animate-spin" /> Загрузка…
+  </div>
+);
+
 
 /** Приводим задачу к безопасному виду (старые записи могут иметь null) */
 function sanitizeTask(task) {
@@ -123,12 +150,15 @@ export default function App() {
   const [projectNotices, setProjectNotices] = useState([]);
   const [currentProjectId, setCurrentProjectId] = useState(null);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
+  const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const [isSecretSantaOpen, setIsSecretSantaOpen] = useState(false);
   const [secretSantaGameId, setSecretSantaGameId] = useState(null);
+  const [santaCalendarGames, setSantaCalendarGames] = useState([]);
   const [workflowProject, setWorkflowProject] = useState(null);
   const [features, setFeatures] = useState(DEFAULT_FEATURES);
   const [personalFeatureVersion, setPersonalFeatureVersion] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [projectsReady, setProjectsReady] = useState(false);
   const [banner, setBanner] = useState('');
   const [permissionRequested, setPermissionRequested] = useState(false);
   const [oauthNotice, setOauthNotice] = useState(() => {
@@ -141,7 +171,13 @@ export default function App() {
   const [selectedTask, setSelectedTask] = useState(null);
   const [draftKey, setDraftKey] = useState(0);
   const [selectedMember, setSelectedMember] = useState(null);
+  const [passwordResetInfo, setPasswordResetInfo] = useState(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [passwordRecovery, setPasswordRecovery] = useState(() => {
+    const hash = window.location.hash || '';
+    const query = new URLSearchParams(window.location.search);
+    return hash.includes('type=recovery') || query.get('type') === 'recovery';
+  });
   const [welcomePasswordOpen, setWelcomePasswordOpen] = useState(() => (
     new URLSearchParams(window.location.search).get('welcome') === '1'
   ));
@@ -150,6 +186,8 @@ export default function App() {
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isMeetingsOpen, setIsMeetingsOpen] = useState(false);
+  const [isPollsOpen, setIsPollsOpen] = useState(false);
+  const [pollInitialId, setPollInitialId] = useState(null);
   const [isGanttSprintsOpen, setIsGanttSprintsOpen] = useState(false);
   const [isGanttScrumOpen, setIsGanttScrumOpen] = useState(false);
   const [isGanttCalendarOpen, setIsGanttCalendarOpen] = useState(false);
@@ -182,9 +220,28 @@ export default function App() {
   const [roleSaving, setRoleSaving] = useState(false);
   const [roles, setRoles] = useState([]);
 
-  const [currentView, setCurrentView] = useState(() =>
-    window.location.hash.startsWith('#whiteboard') ? 'whiteboard' : 'board',
-  );
+  const [currentView, setCurrentView] = useState(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith('#wiki-public')) return 'home';
+    if (hash.startsWith('#wiki')) return 'wiki';
+    return hash.startsWith('#whiteboard') ? 'whiteboard' : 'home';
+  });
+  const [publicWikiToken] = useState(() => {
+    const match = window.location.hash.match(/^#wiki-public\/([0-9a-f]{16,})/i);
+    return match ? match[1] : null;
+  });
+  const [wikiTargetPageId, setWikiTargetPageId] = useState(() => {
+    const match = window.location.hash.match(/^#wiki\/([0-9a-f-]{36})/i);
+    return match ? match[1] : null;
+  });
+  const [headerLayout] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get('header');
+    if (requested === 'classic' || requested === 'centered') {
+      localStorage.setItem('kanban.headerLayout', requested);
+      return requested;
+    }
+    return localStorage.getItem('kanban.headerLayout') === 'classic' ? 'classic' : 'centered';
+  });
   const [filterMode, setFilterMode] = useState('all');
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [memberFilter, setMemberFilter] = useState(null);
@@ -217,6 +274,63 @@ export default function App() {
     return () => { active = false; };
   }, [userId]);
 
+  // Сотрудники нужны на стартовой для «Команды» и уведомлений, даже до загрузки доски.
+  useEffect(() => {
+    if (!userId) return undefined;
+    let active = true;
+    supabase
+      .from('profiles')
+      .select('*')
+      .then(({ data }) => {
+        if (active && Array.isArray(data)) setAllProfiles(data);
+      });
+    return () => { active = false; };
+  }, [userId]);
+
+  const loadSantaCalendar = useCallback(async () => {
+    if (!userId) return;
+    const { games } = await fetchSecretSantaGames();
+    setSantaCalendarGames(Array.isArray(games) ? games : []);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    const timer = window.setTimeout(loadSantaCalendar, 0);
+    return () => window.clearTimeout(timer);
+  }, [userId, loadSantaCalendar]);
+
+  const santaCalendarEvents = useMemo(() => (
+    santaCalendarGames
+      .filter((game) => game.draw_at || game.exchange_at)
+      .map((game) => {
+        const startDate = new Date(game.draw_at || game.exchange_at);
+        const endSource = new Date(game.exchange_at || game.draw_at);
+        if (Number.isNaN(startDate.getTime()) || Number.isNaN(endSource.getTime())) return null;
+        const endDate = new Date(endSource);
+        endDate.setDate(endDate.getDate() + 1);
+        const dateOnly = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        const colors = game.status === 'cancelled'
+          ? { backgroundColor: '#64748b', borderColor: '#475569' }
+          : game.status === 'completed'
+            ? { backgroundColor: '#047857', borderColor: '#10b981' }
+            : game.status === 'drawn'
+              ? { backgroundColor: '#be123c', borderColor: '#fb7185' }
+              : { backgroundColor: '#4338ca', borderColor: '#818cf8' };
+        return {
+          id: `santa-${game.id}`,
+          title: `🎁 ${game.title} · ${SANTA_STATUS_LABELS[game.status] || game.status}`,
+          start: dateOnly(startDate),
+          end: dateOnly(endDate),
+          allDay: true,
+          ...colors,
+          textColor: '#ffffff',
+          eventOrder: '00-santa',
+          extendedProps: { isSanta: true, gameId: game.id },
+        };
+      })
+      .filter(Boolean)
+  ), [santaCalendarGames]);
+
   const personalFeatures = useMemo(() => {
     void personalFeatureVersion;
     return readPersonalFeatures(userId);
@@ -225,8 +339,13 @@ export default function App() {
   const effectiveFeatures = useMemo(() => ({
     ...features,
     ...personalFeatures,
-    // ВКС ещё в разработке и доступна только администратору.
-    meetings: features.meetings !== false && personalFeatures.meetings !== false && profile?.role === 'admin',
+    // ВКС по умолчанию включена администратору; остальные включают её себе
+    // в «Команда → Мои функции». Глобальный флаг при этом остаётся главным.
+    meetings: features.meetings !== false && (
+      profile?.role === 'admin'
+        ? personalFeatures.meetings !== false
+        : personalFeatures.meetings === true
+    ),
   }), [features, personalFeatures, profile?.role]);
   const userEmail = session?.user?.email ?? '';
   const roomToken = useMemo(() => {
@@ -242,16 +361,80 @@ export default function App() {
     /(?:^#|&)access_token=/.test(window.location.hash);
   const isMobilePrototype =
     window.location.pathname.replace(/\/+$/, '') === '/mobile-prototype';
+  const isMobilePreview =
+    window.location.pathname.replace(/\/+$/, '') === '/mobile-preview';
+
+  // --- Мобильное приложение / PWA ---
+  const [isMobile, setIsMobile] = useState(() => {
+    try {
+      return window.matchMedia('(max-width: 900px)').matches;
+    } catch {
+      return false;
+    }
+  });
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(
+    typeof navigator !== 'undefined' && navigator.onLine === false,
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 900px)');
+    const onChange = () => setIsMobile(query.matches);
+    query.addEventListener?.('change', onChange);
+    return () => query.removeEventListener?.('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const update = () => setIsOffline(navigator.onLine === false);
+    const onNetwork = (event) => setIsOffline(event.detail?.connected === false);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    window.addEventListener('kanban:network', onNetwork);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+      window.removeEventListener('kanban:network', onNetwork);
+    };
+  }, []);
 
   // --- Тема ---
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
 
   useEffect(() => {
+    // /mobile-preview — отдельная демонстрация со своей темой.
+    if (isMobilePreview) return;
     document.documentElement.classList.toggle('dark', theme === 'dark');
     localStorage.setItem('theme', theme);
-  }, [theme]);
+    applyNativeTheme(theme);
+  }, [theme, isMobilePreview]);
 
   const toggleTheme = () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+
+  // Нативная оболочка: статус-бар, кнопка «Назад», клавиатура, внешние ссылки.
+  useEffect(() => {
+    let dispose = () => {};
+    let alive = true;
+    initNativeChrome().then((cleanup) => {
+      if (alive) dispose = cleanup;
+      else cleanup?.();
+    });
+    return () => {
+      alive = false;
+      dispose?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // Прячем splash, когда закончилась загрузка сессии и данных.
+  useEffect(() => {
+    if (!loading) hideSplash();
+  }, [loading]);
 
   // --- Авторизация ---
   useEffect(() => {
@@ -432,6 +615,7 @@ export default function App() {
         setBanner(`Не удалось загрузить проекты: ${error.message}`);
         setProjects([]);
         setTrashedProjects([]);
+        setProjectsReady(true);
         setLoading(false);
         return;
       }
@@ -440,10 +624,26 @@ export default function App() {
       const deleted = allProjects.filter((project) => project.deleted_at);
       setProjects(list);
       setTrashedProjects(deleted);
+      setProjectsReady(true);
       const saved = localStorage.getItem(PROJECT_STORAGE_KEY);
-      const next = list.find((project) => project.id === saved) || list[0] || null;
+      const requestedProject = new URLSearchParams(window.location.search).get('project');
+      const wantsWhiteboard = window.location.hash.startsWith('#whiteboard');
+      let next =
+        (requestedProject ? list.find((project) => project.id === requestedProject) : null) ||
+        (saved ? list.find((project) => project.id === saved) : null) ||
+        null;
+      // Старая ссылка /#whiteboard без project: выбираем проект, где доска включена.
+      if (!next && wantsWhiteboard && list.length) {
+        next = list.find((project) => project.module_whiteboard_enabled !== false) || list[0];
+      }
+      if (next && (requestedProject === next.id || wantsWhiteboard)) {
+        localStorage.setItem(PROJECT_STORAGE_KEY, next.id);
+      }
       setCurrentProjectId(next?.id ?? null);
-      if (!next) setLoading(false);
+      if (!next) {
+        setLoading(false);
+        if (wantsWhiteboard) setCurrentView('home');
+      }
     })();
 
     return () => {
@@ -465,9 +665,11 @@ export default function App() {
   useEffect(() => {
     if (!userId) return undefined;
     let alive = true;
-    fetchNotifications().then(({ notifications: rows }) => {
-      if (alive) setNotifications(rows);
-    });
+    const notificationTimer = window.setTimeout(() => {
+      fetchNotifications().then(({ notifications: rows }) => {
+        if (alive) setNotifications(rows);
+      });
+    }, 1200);
 
     const channel = supabase
       .channel(`notification-center-${userId}`)
@@ -496,6 +698,7 @@ export default function App() {
 
     return () => {
       alive = false;
+      window.clearTimeout(notificationTimer);
       supabase.removeChannel(channel);
     };
   }, [userId]);
@@ -521,6 +724,12 @@ export default function App() {
   // --- Данные текущего проекта ---
   const loadData = useCallback(async () => {
     if (!userId || !currentProjectId) return;
+    if (currentView === 'wiki') {
+      // Вики сама загружает пространства и страницы; доска ей не нужна.
+      setLoading(false);
+      return;
+    }
+    const isWhiteboard = currentView === 'whiteboard';
     try {
       const [columnsResult, profilesResult] = await Promise.all([
         supabase
@@ -545,12 +754,14 @@ export default function App() {
             .in('column_id', columnIds)
             .is('deleted_at', null)
             .order('position', { ascending: true }),
-          supabase
-            .from('tasks')
-            .select('*')
-            .in('column_id', columnIds)
-            .not('deleted_at', 'is', null)
-            .order('deleted_at', { ascending: false }),
+          isWhiteboard
+            ? Promise.resolve({ data: [], error: null })
+            : supabase
+                .from('tasks')
+                .select('*')
+                .in('column_id', columnIds)
+                .not('deleted_at', 'is', null)
+                .order('deleted_at', { ascending: false }),
         ]);
         if (activeResult.error) throw activeResult.error;
         if (archiveResult.error) throw archiveResult.error;
@@ -560,6 +771,19 @@ export default function App() {
 
       const profileRows = profilesResult.data ?? [];
       const taskIds = [...activeRows, ...archiveRows].map((task) => task.id);
+
+      if (isWhiteboard) {
+        setColumns(columnsResult.data ?? []);
+        setTasks(activeRows);
+        setArchivedTasks([]);
+        setAllProfiles(profileRows);
+        setTaskSchema((prev) => mergeFields(prev, taskFields(activeRows)));
+        setProfileSchema((prev) =>
+          mergeFields(prev, profileFields([...profileRows, ...(profile ? [profile] : [])])),
+        );
+        setBanner('');
+        return;
+      }
 
       const [sprintsResult, dependenciesResult] = await Promise.all([
         supabase
@@ -638,14 +862,14 @@ export default function App() {
     }
     // profile намеренно не в зависимостях: иначе цикл перезагрузок
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, currentProjectId]);
+  }, [userId, currentProjectId, currentView]);
 
   useEffect(() => {
     // Загрузка данных — внешний побочный эффект; setState происходит после await.
-    if (!userId || !currentProjectId) return;
+    if (!userId || !currentProjectId || currentView === 'home') return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData();
-  }, [loadData, userId, currentProjectId]);
+  }, [loadData, userId, currentProjectId, currentView]);
 
   // --- Встречи (Phase 1 ВКС) ---
   const loadMeetings = useCallback(async () => {
@@ -898,6 +1122,16 @@ export default function App() {
     [allProfiles],
   );
 
+  const relationCountByTask = useMemo(() => {
+    const map = new Map();
+    taskRelations.forEach((relation) => {
+      [relation.task_id, relation.related_task_id].filter(Boolean).forEach((taskId) => {
+        map.set(taskId, (map.get(taskId) || 0) + 1);
+      });
+    });
+    return map;
+  }, [taskRelations]);
+
   const numberById = useMemo(() => {
     const ordered = [...tasks, ...archivedTasks].sort(
       (a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0),
@@ -1023,9 +1257,20 @@ export default function App() {
     meetings: effectiveFeatures.meetings && currentProject?.module_meetings_enabled !== false,
     whiteboard: effectiveFeatures.whiteboard !== false && currentProject?.module_whiteboard_enabled !== false,
     gantt: effectiveFeatures.gantt !== false && currentProject?.module_gantt_enabled !== false,
+    wiki: effectiveFeatures.wiki !== false && currentProject?.module_wiki_enabled !== false,
     secret_santa: effectiveFeatures.secret_santa !== false,
     analytics: effectiveFeatures.analytics !== false && currentProject?.module_analytics_enabled !== false,
   }), [effectiveFeatures, currentProject]);
+
+  const meetingsAvailable = features.meetings !== false && currentProject?.module_meetings_enabled !== false;
+  const featureAvailability = useMemo(() => ({
+    ...features,
+    meetings: meetingsAvailable,
+    gantt: features.gantt !== false && currentProject?.module_gantt_enabled !== false,
+    whiteboard: features.whiteboard !== false && currentProject?.module_whiteboard_enabled !== false,
+    wiki: features.wiki !== false && currentProject?.module_wiki_enabled !== false,
+    analytics: features.analytics !== false && currentProject?.module_analytics_enabled !== false,
+  }), [features, currentProject, meetingsAvailable]);
 
   const canEditCurrentProject = useMemo(() => {
     if (!currentProject) return true;
@@ -1050,34 +1295,73 @@ export default function App() {
   const handleSelectProject = (projectId) => {
     setIsProjectsOpen(false);
     setWorkflowProject(null);
-    if (!projectId || projectId === currentProjectId) return;
-    localStorage.setItem(PROJECT_STORAGE_KEY, projectId);
-    setCurrentProjectId(projectId);
-    setSelectedTask(null);
-    setTasks([]);
-    setArchivedTasks([]);
-    setColumns([]);
-    setSelectedIds(new Set());
-    setLoading(true);
-  };
-
-  const handleProjectCreated = async (projectId) => {
-    const { projects: allProjects, error } = await fetchProjects({ includeDeleted: true });
-    if (error) {
-      setBanner(`Не удалось обновить проекты: ${error.message}`);
-      return;
-    }
-    setProjects(allProjects.filter((project) => !project.deleted_at));
-    setTrashedProjects(allProjects.filter((project) => project.deleted_at));
-    setIsProjectsOpen(false);
+    if (!projectId) return;
     if (projectId) {
+      localStorage.setItem(`${LAST_PROJECT_STORAGE_PREFIX}${userId}`, projectId);
+    }
+    if (projectId !== currentProjectId) {
       localStorage.setItem(PROJECT_STORAGE_KEY, projectId);
       setCurrentProjectId(projectId);
       setSelectedTask(null);
       setTasks([]);
       setArchivedTasks([]);
       setColumns([]);
+      setSelectedIds(new Set());
       setLoading(true);
+    } else if (currentView === 'home') {
+      setLoading(true);
+    }
+    if (window.location.hash) {
+      window.history.replaceState({}, '', window.location.pathname + window.location.search);
+    }
+    setCurrentView('board');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Глубокая ссылка на вики-страницу другого проекта: переключаем проект,
+  // иначе страница откроется без своего пространства и прав.
+  useEffect(() => {
+    if (!wikiTargetPageId) return undefined;
+    let alive = true;
+    supabase
+      .from('wiki_pages')
+      .select('project_id')
+      .eq('id', wikiTargetPageId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!alive || !data?.project_id || data.project_id === currentProjectId) return;
+        handleSelectProject(data.project_id);
+        setCurrentView('wiki');
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wikiTargetPageId, currentProjectId]);
+
+  const handleProjectCreated = async (projectId) => {    const { projects: allProjects, error } = await fetchProjects({ includeDeleted: true });
+    if (error) {
+      setBanner(`Не удалось обновить проекты: ${error.message}`);
+      setIsCreateProjectOpen(false);
+      return;
+    }
+    setProjects(allProjects.filter((project) => !project.deleted_at));
+    setTrashedProjects(allProjects.filter((project) => project.deleted_at));
+    setIsProjectsOpen(false);
+    setIsCreateProjectOpen(false);
+    if (projectId) {
+      localStorage.setItem(`${LAST_PROJECT_STORAGE_PREFIX}${userId}`, projectId);
+      localStorage.setItem(PROJECT_STORAGE_KEY, projectId);
+      setCurrentProjectId(projectId);
+      setSelectedTask(null);
+      setTasks([]);
+      setArchivedTasks([]);
+      setColumns([]);
+      setCurrentView('board');
+      setLoading(true);
+      if (window.location.hash) {
+        window.history.replaceState({}, '', window.location.pathname + window.location.search);
+      }
     }
   };
 
@@ -1119,6 +1403,7 @@ export default function App() {
     if (lists.error) return { error: lists.error };
     const restored = lists.active.find((project) => project.id === projectId);
     if (restored) {
+      localStorage.setItem(`${LAST_PROJECT_STORAGE_PREFIX}${userId}`, restored.id);
       localStorage.setItem(PROJECT_STORAGE_KEY, restored.id);
       setCurrentProjectId(restored.id);
       setSelectedTask(null);
@@ -1166,10 +1451,20 @@ export default function App() {
     return map;
   }, [tasks]);
 
+  const mineTaskCount = useMemo(
+    () => tasks.filter((task) => matchesMode(task, 'mine', userId)).length,
+    [tasks, userId],
+  );
+
   const stats = useMemo(() => {
     const personal = scopedTasks.filter((task) => task.is_private).length;
-    return { total: scopedTasks.length, overdue: overdueTasks.length, personal };
-  }, [scopedTasks, overdueTasks]);
+    return {
+      total: scopedTasks.length,
+      overdue: overdueTasks.length,
+      personal,
+      mine: mineTaskCount,
+    };
+  }, [scopedTasks, overdueTasks, mineTaskCount]);
 
   // Перетаскивание полос в Ганте возможно, только если есть и начало, и срок
   const canEditGantt = useMemo(
@@ -1198,6 +1493,7 @@ export default function App() {
     if (data) {
       if (patch.module_gantt_enabled === false && currentView === 'gantt') setCurrentView('board');
       if (patch.module_whiteboard_enabled === false && currentView === 'whiteboard') setCurrentView('board');
+      if (patch.module_wiki_enabled === false && currentView === 'wiki') setCurrentView('board');
       if (patch.module_meetings_enabled === false) setIsMeetingsOpen(false);
       if (patch.module_secret_santa_enabled === false) {
         setIsSecretSantaOpen(false);
@@ -2006,6 +2302,33 @@ export default function App() {
     return updated;
   };
 
+  const handleDeleteMeeting = async (meetingId) => {
+    const meeting = meetings.find((item) => item.id === meetingId);
+    if (!meeting) return false;
+    if (meeting.organizer_id !== userId) {
+      setBanner('Удалить встречу может только её автор.');
+      return false;
+    }
+    // Сначала убираем файлы записей из приватного Storage, затем саму встречу.
+    const { data: recordings } = await supabase
+      .from('meeting_recordings')
+      .select('path')
+      .eq('meeting_id', meetingId);
+    const paths = (recordings || []).map((item) => item.path).filter(Boolean);
+    if (paths.length > 0) {
+      await supabase.storage.from('meeting-recordings').remove(paths);
+    }
+
+    const { error } = await supabase.from('meetings').delete().eq('id', meetingId);
+    if (error) {
+      setBanner(`Не удалось удалить встречу: ${error.message}`);
+      return false;
+    }
+    await loadMeetings();
+    setSelectedMeeting(null);
+    return true;
+  };
+
   const handleDeleteTask = async (taskId, draft) => {
     if (!canEditCurrentProject) return;
     if (!window.confirm('Переместить задачу в архив? Текущие изменения сохранятся, задачу можно восстановить.')) {
@@ -2164,13 +2487,18 @@ export default function App() {
     });
   };
 
-  const changeView = (view) => {
+  const changeView = useCallback((view) => {
     if (view === 'calendar' && projectFeatures.calendar === false) return;
     if (view === 'gantt' && projectFeatures.gantt === false) return;
     if (view === 'whiteboard' && projectFeatures.whiteboard === false) return;
-    exitSelection();
+    if (view === 'wiki' && projectFeatures.wiki === false) return;
+    if (view !== 'wiki' && window.location.hash.startsWith('#wiki')) {
+      window.history.replaceState({}, '', window.location.pathname + window.location.search);
+    }
+    setSelectionMode(false);
+    setSelectedIds(new Set());
     setCurrentView(view);
-  };
+  }, [projectFeatures.calendar, projectFeatures.gantt, projectFeatures.whiteboard, projectFeatures.wiki]);
 
   const requestAccess = async () => {
     const { error } = await supabase.rpc('request_permission', {
@@ -2179,6 +2507,163 @@ export default function App() {
     if (error) setBanner(`Не удалось отправить запрос: ${error.message}`);
     else setPermissionRequested(true);
   };
+
+  /** Нижняя навигация мобильного приложения */
+  const handleMobileTab = (tab) => {
+    if (tab === 'board') {
+      changeView('board');
+      return;
+    }
+    if (tab === 'calendar') {
+      if (projectFeatures.calendar === false) {
+        setBanner('Календарь выключен в настройках проекта или в личных функциях.');
+        return;
+      }
+      changeView('calendar');
+      return;
+    }
+    if (tab === 'chat') {
+      if (projectFeatures.chat === false) {
+        setBanner('Чат выключен в настройках проекта или в личных функциях.');
+        return;
+      }
+      openChat();
+      return;
+    }
+    if (tab === 'team') {
+      handleOpenTeam();
+      return;
+    }
+    setIsMoreOpen(true);
+  };
+
+  const mobileActiveTab =
+    currentView === 'board' ? 'board' : currentView === 'calendar' ? 'calendar' : 'more';
+
+  const handleMobileRefresh = async () => {
+    await loadData();
+  };
+
+  // Системная кнопка «Назад»: закрываем верхний слой, затем возвращаемся на доску.
+  useEffect(() => {
+    if (!isNativeApp() && !FORCED_NATIVE) return undefined;
+    return setMobileBackFallback(() => {
+      if (typeof window.__wikiBack === 'function' && window.__wikiBack()) return true;
+      if (isMoreOpen) {
+        setIsMoreOpen(false);
+        return true;
+      }
+      if (selectedTask) {
+        setSelectedTask(null);
+        return true;
+      }
+      if (meetingChat) {
+        setMeetingChat(null);
+        return true;
+      }
+      if (selectedMeeting) {
+        setSelectedMeeting(null);
+        return true;
+      }
+      if (isMeetingModalOpen) {
+        setIsMeetingModalOpen(false);
+        setEditingMeeting(null);
+        return true;
+      }
+      if (isMeetingsOpen) {
+        setIsMeetingsOpen(false);
+        return true;
+      }
+      if (isGanttSprintsOpen) {
+        setIsGanttSprintsOpen(false);
+        return true;
+      }
+      if (isGanttScrumOpen) {
+        setIsGanttScrumOpen(false);
+        return true;
+      }
+      if (isGanttCalendarOpen) {
+        setIsGanttCalendarOpen(false);
+        return true;
+      }
+      if (isCalendarFeedOpen) {
+        setIsCalendarFeedOpen(false);
+        return true;
+      }
+      if (isChatOpen) {
+        setIsChatOpen(false);
+        setChatPeerId(null);
+        setChatConversationId(null);
+        setChatDraft('');
+        return true;
+      }
+      if (isTeamOpen) {
+        setIsTeamOpen(false);
+        return true;
+      }
+      if (isArchiveOpen) {
+        setIsArchiveOpen(false);
+        return true;
+      }
+      if (isProjectsOpen) {
+        setIsProjectsOpen(false);
+        return true;
+      }
+      if (workflowProject) {
+        setWorkflowProject(null);
+        return true;
+      }
+      if (isHelpOpen) {
+        setIsHelpOpen(false);
+        return true;
+      }
+      if (isNotificationsOpen) {
+        setIsNotificationsOpen(false);
+        return true;
+      }
+      if (isProfileOpen) {
+        setIsProfileOpen(false);
+        return true;
+      }
+      if (selectedMember) {
+        setSelectedMember(null);
+        return true;
+      }
+      if (isSecretSantaOpen) {
+        setIsSecretSantaOpen(false);
+        setSecretSantaGameId(null);
+        return true;
+      }
+      if (currentView !== 'board') {
+        changeView('board');
+        return true;
+      }
+      return false;
+    });
+  }, [
+    isMoreOpen,
+    selectedTask,
+    meetingChat,
+    selectedMeeting,
+    isMeetingModalOpen,
+    isMeetingsOpen,
+    isGanttSprintsOpen,
+    isGanttScrumOpen,
+    isGanttCalendarOpen,
+    isCalendarFeedOpen,
+    isChatOpen,
+    isTeamOpen,
+    isArchiveOpen,
+    isProjectsOpen,
+    workflowProject,
+    isHelpOpen,
+    isNotificationsOpen,
+    isProfileOpen,
+    selectedMember,
+    isSecretSantaOpen,
+    currentView,
+    changeView,
+  ]);
 
   const handlePersonalFeatureChange = (key, enabled) => {    writePersonalFeature(userId, key, enabled);
     setPersonalFeatureVersion((value) => value + 1);
@@ -2272,8 +2757,26 @@ export default function App() {
     setMemberFilter(null);
     setFilterMode('all');
     setOverdueOnly(false);
-    changeView('board');
+    setIsCreateProjectOpen(false);
+    setWikiTargetPageId(null);
+    if (window.location.hash) {
+      window.history.replaceState({}, '', window.location.pathname + window.location.search);
+    }
+    changeView('home');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartCalendar = () => {
+    const isAccessible = (project) => project && (
+      project.id === MAIN_PROJECT_ID
+      || project.owner_id === userId
+      || Boolean(projectRoleMap[project.id])
+    );
+    const target = [projects.find((project) => project.id === currentProjectId), projects.find((project) => project.id !== MAIN_PROJECT_ID && isAccessible(project))]
+      .find(isAccessible);
+    if (!target) return;
+    handleSelectProject(target.id);
+    setCurrentView('calendar');
   };
 
   const changeFilter = (mode) => {
@@ -2287,9 +2790,19 @@ export default function App() {
     setOverdueOnly((current) => !current);
   };
 
+  // Лёгкая WebView-оболочка вызывает эту функцию из Java по кнопке «Назад».
+  useEffect(() => {
+    if (!FORCED_NATIVE) return undefined;
+    const back = () => handleMobileBack();
+    window.__kanbanBack = back;
+    return () => {
+      if (window.__kanbanBack === back) delete window.__kanbanBack;
+    };
+  }, []);
+
   // --- Уведомления (чат): всплывашки, звук, браузерные оповещения ---
   const chatViewRef = useRef({ open: false, conversationId: null });
-  const profilesRef = useRef(allProfiles);
+  const profilesRef = useRef(activeProfiles);
   const notificationsRef = useRef(notificationsEnabled);
   const openChatRef = useRef(null);
 
@@ -2298,8 +2811,8 @@ export default function App() {
   }, [isChatOpen, activeChatId]);
 
   useEffect(() => {
-    profilesRef.current = allProfiles;
-  }, [allProfiles]);
+    profilesRef.current = activeProfiles;
+  }, [activeProfiles]);
 
   useEffect(() => {
     notificationsRef.current = notificationsEnabled;
@@ -2334,6 +2847,7 @@ export default function App() {
           if (viewed) return;
 
           const author = profilesRef.current.find((item) => item.id === row.author_id);
+          if (!author) return;
           const preview = stripTaskMarker(row.body) || (row.attachment_name ? 'Файл' : '');
           const toast = {
             id: `toast-${row.id}`,
@@ -2425,6 +2939,20 @@ export default function App() {
 
     if (notification.kind === 'chat' && notification.conversation_id) {
       openChat(null, notification.conversation_id);
+      return;
+    }
+
+    if (notification.entity_type === 'wiki_page' && notification.entity_id) {
+      if (notification.project_id && notification.project_id !== currentProjectId) {
+        handleSelectProject(notification.project_id);
+        window.setTimeout(() => {
+          setWikiTargetPageId(notification.entity_id);
+          setCurrentView('wiki');
+        }, 0);
+        return;
+      }
+      setWikiTargetPageId(notification.entity_id);
+      changeView('wiki');
       return;
     }
 
@@ -2573,8 +3101,42 @@ export default function App() {
     setTasks([]);
     setArchivedTasks([]);
     setSelectedTask(null);
+    setProjectsReady(false);
+    setLoading(true);
     setMemberFilter(null);
     setLoading(true);
+  };
+
+  const handleResetMemberPassword = async (member) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        setBanner('Сессия истекла. Войдите заново.');
+        return false;
+      }
+      const response = await fetch('/api/admin/password-reset', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ user_id: member.id }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setBanner(payload.message || 'Не удалось создать ссылку сброса пароля.');
+        return false;
+      }
+      setPasswordResetInfo({
+        link: payload.link,
+        email: payload.email || member.work_email || '',
+        name: member.full_name || '',
+      });
+      return true;
+    } catch (error) {
+      setBanner(`Не удалось создать ссылку сброса: ${error.message}`);
+      return false;
+    }
   };
 
   const handleProfileUpdated = (updated, meta = {}) => {
@@ -2677,11 +3239,32 @@ export default function App() {
 
   if (isMobilePrototype) return <MobilePrototype />;
 
+  if (publicWikiToken) {
+    return (
+      <Suspense fallback={<ViewFallback />}>
+        <WikiPublicPage token={publicWikiToken} />
+      </Suspense>
+    );
+  }
+
+  if (isMobilePreview) return <Suspense fallback={<ViewFallback />}><MobilePreview /></Suspense>;
+
   if (guestToken) return <GuestMeetingPage token={guestToken} />;
+
+  if (passwordRecovery) return <ResetPasswordPage />;
 
   if (!session) return <LoginPage />;
 
-  if (loading) {
+  if (!projectsReady) {
+    return (
+      <div className="app-bg flex min-h-screen flex-col items-center justify-center gap-3">
+        <Loader2 size={28} className="animate-spin text-indigo-500" />
+        <p className="text-sm font-medium text-slate-600 dark:text-slate-300">Загрузка стартовой страницы…</p>
+      </div>
+    );
+  }
+
+  if (loading && currentView !== 'home') {
     return (
       <div className="app-bg flex min-h-screen flex-col items-center justify-center gap-3">
         <Loader2 size={28} className="animate-spin text-indigo-500" />
@@ -2694,18 +3277,33 @@ export default function App() {
     return (
       <MeetingRoomPage
         token={roomToken}
+        projectId={currentProjectId}
+        projects={projects}
         profile={profile}
         userEmail={userEmail}
         currentUserId={userId}
-        members={allProfiles}
+        members={activeProfiles}
         onExit={() => window.location.assign('/')}
       />
     );
   }
 
   return (
-    <div className="app-bg flex min-h-screen flex-col">
+    <div className={`app-bg ${isMobile ? 'mobile-shell' : 'flex min-h-screen flex-col'}`}>
+      {isMobile ? (
+        <MobileHeader
+          project={currentProject}
+          profile={profile}
+          user={session.user}
+          notificationsCount={unreadNotificationCount}
+          onProjectsClick={() => setIsProjectsOpen(true)}
+          onNotificationsClick={handleOpenNotifications}
+          onProfileClick={() => setIsProfileOpen(true)}
+          onHome={goHome}
+        />
+      ) : (
       <Header
+        layout={headerLayout}
         theme={theme}
         onToggleTheme={toggleTheme}
         currentView={currentView}
@@ -2739,6 +3337,14 @@ export default function App() {
         overdueOnly={overdueOnly}
         onClearOverdue={() => setOverdueOnly(false)}
       />
+      )}
+
+      {isMobile && isOffline && (
+        <div className="mobile-offline" role="status">
+          <WifiOff size={14} />
+          Нет интернета — показываем последние загруженные данные
+        </div>
+      )}
 
       {oauthNotice && (
         <div className="mx-auto mt-3 w-full max-w-[1800px] px-4 sm:px-6">
@@ -2774,8 +3380,65 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex-1 px-4 py-4 sm:px-6">
-        {currentView === 'board' && !canEditCurrentProject && (
+      {!isMobile && headerLayout === 'centered' && currentView !== 'home' && currentView !== 'board' && (
+        <div className="project-context-bar mx-auto w-full max-w-[1800px] px-4 pt-3 sm:px-6">
+          <ProjectSwitcher
+            project={currentProject}
+            onClick={() => setIsProjectsOpen(true)}
+            variant="bar"
+          />
+        </div>
+      )}
+
+      <main
+        className={
+          isMobile
+            ? `mobile-main ${
+                currentView === 'board' || currentView === 'calendar'
+                  ? 'mobile-main-fixed'
+                  : 'mobile-main-scroll'
+              }`
+            : 'flex-1 px-4 py-4 sm:px-6'
+        }
+      >
+        {currentView === 'home' && (
+          <StartPage
+            profile={profile}
+            userId={userId}
+            projects={projects}
+            members={activeProfiles}
+            projectRoleMap={projectRoleMap}
+            features={effectiveFeatures}
+            santaGames={santaCalendarGames}
+            currentRole={profile?.role || 'member'}
+            onCreateProject={() => setIsCreateProjectOpen(true)}
+            onOpenProject={handleSelectProject}
+            onOpenProjects={() => setIsProjectsOpen(true)}
+            onOpenSanta={openSecretSanta}
+            onOpenCalendar={handleStartCalendar}
+            onOpenTeam={handleOpenTeam}
+            onOpenChat={() => openChat()}
+            onOpenWiki={() => {
+              if (projectFeatures.wiki === false) {
+                setBanner('Вики выключена в настройках проекта или в функциональных флагах.');
+                return;
+              }
+              changeView('wiki');
+            }}
+            onOpenPoll={(pollId) => { setPollInitialId(pollId || null); setIsPollsOpen(true); }}
+          />
+        )}
+
+        {isMobile && (currentView === 'gantt' || currentView === 'whiteboard') && (
+          <div className="mobile-subpage-bar">
+            <button type="button" onClick={() => changeView('board')}>
+              <ArrowLeft size={16} /> Доска
+            </button>
+            <span>{currentView === 'gantt' ? 'Диаграмма Ганта' : 'Доска проекта'}</span>
+          </div>
+        )}
+
+        {!isMobile && currentView === 'board' && !canEditCurrentProject && (
           <div className="mx-auto mb-3 w-full max-w-[1800px] px-4 sm:px-6">
             <div className="flex items-start gap-2 rounded-2xl border border-amber-400/50 bg-amber-400/15 px-3 py-2 text-xs text-amber-900 backdrop-blur dark:text-amber-200">
               <AlertTriangle size={14} className="mt-0.5 shrink-0" />
@@ -2796,7 +3459,29 @@ export default function App() {
           </div>
         )}
 
-        {currentView === 'board' && (
+        {currentView === 'board' && isMobile && (
+          <MobileBoard
+            columns={boardColumns}
+            numberById={numberById}
+            authorById={authorById}
+            taskFeatures={taskFeatures}
+            readOnly={!canEditCurrentProject}
+            stats={stats}
+            filterMode={filterMode}
+            onFilterChange={changeFilter}
+            overdueOnly={overdueOnly}
+            onToggleOverdue={toggleOverdue}
+            memberFilter={memberFilter}
+            onClearMemberFilter={() => setMemberFilter(null)}
+            onOpenTask={setSelectedTask}
+            onNewTask={handleNewTask}
+            onRefresh={handleMobileRefresh}
+            onRequestAccess={requestAccess}
+            permissionRequested={permissionRequested}
+          />
+        )}
+
+        {currentView === 'board' && !isMobile && (
           <DndContext
             sensors={canEditCurrentProject ? sensors : []}
             collisionDetection={collisionDetection}
@@ -2810,7 +3495,15 @@ export default function App() {
             }}
           >
             <div className="mx-auto flex max-w-[1800px] flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-2 text-[0.7rem] text-slate-500 dark:text-slate-400">
+              <div className={`${headerLayout === 'centered' ? 'board-context-row' : 'flex flex-wrap items-center'} gap-2 text-[0.7rem] text-slate-500 dark:text-slate-400`}>
+                {headerLayout === 'centered' && features.projects !== false && (
+                  <ProjectSwitcher
+                    project={currentProject}
+                    onClick={() => setIsProjectsOpen(true)}
+                    variant="bar"
+                  />
+                )}
+                <div className="flex flex-wrap items-center gap-2">
                 <span className="glass-chip">
                   <ListChecks size={11} /> Задач: {overdueOnly ? `${visibleTasks.length} из ${stats.total}` : stats.total}
                 </span>
@@ -2833,9 +3526,30 @@ export default function App() {
                   <AlarmClock size={11} /> Просрочено: {stats.overdue}
                   {overdueOnly && <X size={11} />}
                 </button>
-                <span className="glass-chip">
+                <button
+                  type="button"
+                  onClick={() => changeFilter('personal')}
+                  className={`glass-chip cursor-pointer transition ${
+                    filterMode === 'personal'
+                      ? '!border-indigo-400/70 !bg-indigo-500/15 !text-indigo-700 dark:!text-indigo-200'
+                      : 'hover:border-indigo-400/60 hover:!text-indigo-700 dark:hover:!text-indigo-200'
+                  }`}
+                  title="Показать только мои личные задачи"
+                >
                   <UserRound size={11} /> Личных: {stats.personal}
-                </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => changeFilter('mine')}
+                  className={`glass-chip cursor-pointer transition ${
+                    filterMode === 'mine'
+                      ? '!border-emerald-400/70 !bg-emerald-500/15 !text-emerald-700 dark:!text-emerald-200'
+                      : 'hover:border-emerald-400/60 hover:!text-emerald-700 dark:hover:!text-emerald-200'
+                  }`}
+                  title="Показать задачи, где вы исполнитель или ответственный"
+                >
+                  <UserCheck size={11} /> Мои задачи: {stats.mine}
+                </button>
 
                 <button
                   type="button"
@@ -2849,7 +3563,8 @@ export default function App() {
                   {selectionMode ? 'Выделение включено' : 'Выделить'}
                 </button>
 
-                <span className="ml-auto hidden items-center gap-1.5 sm:flex">
+                </div>
+                <span className={`${headerLayout === 'centered' ? 'board-context-hint' : 'ml-auto'} hidden items-center gap-1.5 sm:flex`}>
                   {selectionMode ? (
                     <>
                       <CheckSquare size={12} /> Кликните по карточке, чтобы выделить задачу
@@ -2890,6 +3605,7 @@ export default function App() {
                         onSelectColumn={selectColumn}
                         dropPreview={dropPreview}
                         taskFeatures={taskFeatures}
+                        relationCountByTask={relationCountByTask}
                         readOnly={!canEditCurrentProject}
                       />
                     ))}
@@ -2908,6 +3624,7 @@ export default function App() {
                     assignee={activeTask.assignee_id ? authorById.get(activeTask.assignee_id) : null}
                     isOverlay
                     taskFeatures={taskFeatures}
+                    relationsCount={relationCountByTask.get(activeTask.id) || 0}
                   />
                 </div>
               ) : null}
@@ -2916,20 +3633,26 @@ export default function App() {
         )}
 
         {currentView === 'calendar' && (
+          <Suspense fallback={<ViewFallback />}>
           <CalendarView
             tasks={visibleTasks}
             meetings={projectFeatures.meetings === false ? [] : meetings}
+            santaEvents={santaCalendarEvents}
             numberById={numberById}
             onTaskClick={setSelectedTask}
             onMeetingClick={handleOpenMeeting}
+            onSantaClick={(gameId) => openSecretSanta(gameId)}
             onSlotSelect={handleCalendarSlot}
             onTaskDateChange={handleCalendarTaskDateChange}
             onMeetingDateChange={handleCalendarMeetingDateChange}
             currentUserId={userId}
+            compact={isMobile}
           />
+          </Suspense>
         )}
 
         {currentView === 'gantt' && projectFeatures.gantt !== false && (
+          <Suspense fallback={<ViewFallback />}>
           <GanttView
             tasks={visibleTasks}
             columns={columns}
@@ -2959,26 +3682,66 @@ export default function App() {
             calendar={projectCalendar}
             hoursByUser={memberHoursByUser}
           />
+          </Suspense>
         )}
 
         {currentView === 'whiteboard' && currentProject && projectFeatures.whiteboard !== false && (
-          <WhiteboardView
-            project={currentProject}
-            userId={userId}
-            profile={profile}
-            authorById={authorById}
-            tasks={tasks}
-            numberById={numberById}
-            onOpenTask={handleOpenTaskFromChat}
-            canManageProject={
-              ['admin', 'manager', 'deputy'].includes(profile?.role) ||
-              currentProject.owner_id === userId
-            }
-          />
+          <ErrorBoundary onReset={() => setCurrentView('board')}>
+            <Suspense fallback={<ViewFallback />}>
+            <WhiteboardView
+              project={currentProject}
+              userId={userId}
+              profile={profile}
+              authorById={authorById}
+              tasks={tasks}
+              numberById={numberById}
+              onOpenTask={handleOpenTaskFromChat}
+              canManageProject={
+                ['admin', 'manager', 'deputy'].includes(profile?.role) ||
+                currentProject.owner_id === userId
+              }
+            />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+
+        {currentView === 'wiki' && (
+          projectFeatures.wiki !== false ? (
+            <ErrorBoundary onReset={() => setCurrentView('board')}>
+              <Suspense fallback={<ViewFallback />}>
+                <WikiView
+                  project={currentProject}
+                  userId={userId}
+                  profile={profile}
+                  members={activeProfiles}
+                  canEditProject={canEditCurrentProject}
+                  isMobile={isMobile}
+                  targetPageId={wikiTargetPageId}
+                  onTargetHandled={() => setWikiTargetPageId(null)}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : (
+            <div className="glass mx-auto mt-8 w-full max-w-lg rounded-3xl p-6 text-center">
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                Вики выключена
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Модуль отключён в настройках проекта или в функциональных флагах.
+              </p>
+              <button
+                type="button"
+                className="glass-btn glass-btn-primary mt-4"
+                onClick={() => setCurrentView('board')}
+              >
+                На доску
+              </button>
+            </div>
+          )
         )}
       </main>
 
-      {currentView === 'board' && selectionMode && (
+      {currentView === 'board' && selectionMode && !isMobile && (
         <BulkActions
           count={selectedIds.size}
           total={visibleTasks.length}
@@ -3088,6 +3851,23 @@ export default function App() {
         />
       )}
 
+      {isPollsOpen && (
+        <PollsModal
+          isOpen
+          initialPollId={pollInitialId}
+          onClose={() => { setIsPollsOpen(false); setPollInitialId(null); }}
+          currentUserId={userId}
+          currentRole={profile?.role || 'member'}
+          members={activeProfiles}
+        />
+      )}
+
+      <AdminPasswordResetModal
+        isOpen={Boolean(passwordResetInfo)}
+        reset={passwordResetInfo}
+        onClose={() => setPasswordResetInfo(null)}
+      />
+
       <ArchiveModal
         isOpen={isArchiveOpen}
         onClose={() => setIsArchiveOpen(false)}
@@ -3105,6 +3885,7 @@ export default function App() {
           trashedProjects={trashedProjects}
           projectNotices={projectNotices}
           currentProjectId={currentProjectId}
+          projectRole={projectRoleMap[currentProjectId] || null}
           currentRole={profile?.role || 'member'}
           currentUserId={userId}
           members={activeProfiles}
@@ -3116,6 +3897,13 @@ export default function App() {
           onMarkNoticeRead={handleMarkProjectNoticeRead}
           onManageWorkflow={handleManageWorkflow}
           onUpdateSettings={handleGanttSettingsChange}
+        />
+      )}
+
+      {isCreateProjectOpen && (
+        <ProjectCreateWizard
+          onClose={() => setIsCreateProjectOpen(false)}
+          onCreated={handleProjectCreated}
         />
       )}
 
@@ -3152,6 +3940,7 @@ export default function App() {
         projects={projects}
         currentProjectId={currentProjectId}
         features={projectFeatures}
+        featureAvailability={featureAvailability}
         personalFeatures={personalFeatures}
         onPersonalFeatureChange={handlePersonalFeatureChange}
         onFeatureChange={handleFeatureChange}
@@ -3166,7 +3955,7 @@ export default function App() {
         onClose={() => setIsHelpOpen(false)}
         currentUserId={userId}
         isAdmin={profile?.role === 'admin'}
-        profiles={allProfiles}
+        profiles={activeProfiles}
         onOpenProfile={(member) => {
           setIsHelpOpen(false);
           setSelectedMember(allProfiles.find((item) => item.id === member.id) ?? member);
@@ -3186,7 +3975,7 @@ export default function App() {
           }}
           currentUserId={userId}
           currentUserRole={profile?.role || 'member'}
-          members={allProfiles}
+          members={activeProfiles}
           peerId={chatPeerId}
           initialConversationId={chatConversationId}
           initialDraft={chatDraft}
@@ -3259,9 +4048,10 @@ export default function App() {
           }}
           onRespond={handleRespondMeeting}
           onCancel={handleCancelMeeting}
+          onDelete={handleDeleteMeeting}
           onJoin={(meeting) => {
             if (meeting.external_join_url) {
-              window.location.assign(meeting.external_join_url);
+              openExternal(meeting.external_join_url);
               return;
             }
             window.location.assign(`/meet/${meeting.room_token}`);
@@ -3281,7 +4071,7 @@ export default function App() {
         <MeetingChatModal
           meeting={meetingChat}
           currentUserId={userId}
-          members={allProfiles}
+          members={activeProfiles}
           onClose={() => setMeetingChat(null)}
         />
       )}
@@ -3362,6 +4152,7 @@ export default function App() {
             currentUserId={userId}
             currentRole={profile?.role || 'member'}
             initialGameId={secretSantaGameId}
+            onGamesChanged={loadSantaCalendar}
           />
         </Suspense>
       )}
@@ -3407,6 +4198,7 @@ export default function App() {
         onRoleChange={handleRoleChange}
         onDeleteMember={handleDeleteMember}
         onRestoreMember={handleRestoreMember}
+        onResetPassword={handleResetMemberPassword}
         roleSaving={roleSaving}
         roles={roles}
         onOpenChat={(member) => {
@@ -3424,6 +4216,38 @@ export default function App() {
           setIsTeamOpen(false);
           setIsProfileOpen(true);
         }}
+      />
+
+      {isMobile && (
+        <MobileTabBar
+          active={mobileActiveTab}
+          chatUnread={chatUnread}
+          onTab={handleMobileTab}
+        />
+      )}
+
+      <MobileMoreSheet
+        open={isMobile && isMoreOpen}
+        onClose={() => setIsMoreOpen(false)}
+        features={projectFeatures}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        notificationsCount={unreadNotificationCount}
+        notificationsEnabled={notificationsEnabled}
+        onToggleNotifications={handleToggleNotifications}
+        onProjects={() => setIsProjectsOpen(true)}
+        onMeetings={() => setIsMeetingsOpen(true)}
+        onArchive={() => setIsArchiveOpen(true)}
+        onNotifications={handleOpenNotifications}
+        onTeam={handleOpenTeam}
+        onHelp={() => setIsHelpOpen(true)}
+        onSecretSanta={() => openSecretSanta()}
+        onGantt={() => changeView('gantt')}
+        onWhiteboard={() => changeView('whiteboard')}
+        onWiki={() => changeView('wiki')}
+        onProfile={() => setIsProfileOpen(true)}
+        onLogout={handleLogout}
+        onRefresh={handleMobileRefresh}
       />
     </div>
   );

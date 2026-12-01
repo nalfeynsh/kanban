@@ -6,7 +6,10 @@ export function normalizeTelegram(value) {
   let handle = String(value).trim();
   handle = handle.replace(/^https?:\/\//i, '').replace(/^t\.me\//i, '').replace(/^@/, '');
   handle = handle.split(/[?#/]/)[0];
-  return handle ? `@${handle}` : '';
+  // Telegram-ник не может содержать второй «@» или точку. Это защищает
+  // от случая, когда браузерный автозаполнитель подставляет почту.
+  if (!/^[A-Za-z0-9_]{2,32}$/.test(handle)) return '';
+  return `@${handle}`;
 }
 
 /** Ссылка на чат: https://t.me/nick */
@@ -16,5 +19,6 @@ export function telegramUrl(handle) {
     .replace(/^@/, '')
     .replace(/^https?:\/\/t\.me\//i, '')
     .trim();
-  return clean ? `https://t.me/${clean}` : null;
+  if (!/^[A-Za-z0-9_]{2,32}$/.test(clean)) return null;
+  return `https://t.me/${clean}`;
 }

@@ -1,20 +1,21 @@
 import ThemeToggle from './ThemeToggle';
+import ProjectSwitcher from './ProjectSwitcher';
 import Avatar from './Avatar';
 import {
   LayoutDashboard,
   CalendarDays,
   BarChart3,
   PenTool,
+  BookOpen,
   LogOut,
   User,
   Lock,
   Users,
+  UserCheck,
   Archive,
   Layers,
   X,
   AlarmClock,
-  FolderKanban,
-  ChevronDown,
 
   MessageSquare,
   Bell,
@@ -57,6 +58,7 @@ export default function Header({
   onHome,
   project,
   onProjectsClick,
+  layout = 'classic',
   features = {},
 }) {
   const displayName = profile?.full_name || user?.email || 'Профиль';
@@ -95,28 +97,13 @@ export default function Header({
           </span>
         </a>
 
-        {onProjectsClick && features.projects !== false && (
-          <button
-            type="button"
-            onClick={onProjectsClick}
-            className="glass-btn min-w-0 max-w-[13rem] !px-2.5 !py-1.5"
-            title="Проекты: выбрать или создать"
-          >
-            <FolderKanban size={15} className="shrink-0 text-indigo-500 dark:text-indigo-300" />
-            <span className="hidden max-w-[7.5rem] truncate text-xs font-semibold sm:inline">
-              Проекты
-            </span>
-            {project?.name && (
-              <span className="hidden max-w-[8rem] truncate text-[0.62rem] text-slate-500 lg:inline dark:text-slate-400">
-                · {project.name}
-              </span>
-            )}
-            <ChevronDown size={12} className="shrink-0 text-slate-400" />
-          </button>
+        {layout === 'classic' && onProjectsClick && features.projects !== false && (
+          <ProjectSwitcher project={project} onClick={onProjectsClick} />
         )}
         </div>
 
         {/* Группа навигации: виды и фильтры могут переноситься вместе */}
+        {currentView !== 'home' && (
         <div className="header-nav">
           {/* Вид */}
           <div className="glass-segment">
@@ -164,6 +151,18 @@ export default function Header({
                 <span className="hidden sm:inline">Доска</span>
               </button>
             )}
+            {features.wiki !== false && (
+              <button
+                type="button"
+                className="glass-segment-btn"
+                data-active={currentView === 'wiki'}
+                onClick={() => onViewChange('wiki')}
+                title="Вики: статьи и документы"
+              >
+                <BookOpen size={15} />
+                <span className="hidden sm:inline">Вики</span>
+              </button>
+            )}
           </div>
 
           {/* Фильтр задач */}
@@ -198,6 +197,16 @@ export default function Header({
               <Lock size={15} />
               <span className="hidden md:inline">Личное</span>
             </button>
+            <button
+              type="button"
+              className="glass-segment-btn"
+              data-active={filterMode === 'mine'}
+              onClick={() => onFilterChange('mine')}
+              title="Задачи, где я исполнитель или ответственный"
+            >
+              <UserCheck size={15} />
+              <span className="hidden md:inline">Мои</span>
+            </button>
           </div>
 
           {memberFilter && (
@@ -229,6 +238,7 @@ export default function Header({
             </button>
           )}
         </div>
+        )}
 
         <div className="header-actions">
           {features.notifications !== false && (
@@ -241,7 +251,7 @@ export default function Header({
                 aria-label={`Уведомления${notificationsCount > 0 ? `: ${notificationsCount}` : ''}`}
               >
                 <Bell size={17} />
-                <span className="hidden xl:inline">Уведомления</span>
+                <span className="hidden min-[1900px]:inline">Уведомления</span>
                 {notificationsCount > 0 && (
                   <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[0.55rem] font-bold text-white shadow">
                     {notificationsCount > 9 ? '9+' : notificationsCount}

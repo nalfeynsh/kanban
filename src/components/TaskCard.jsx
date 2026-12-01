@@ -4,6 +4,7 @@ import {
   CalendarClock,
   Paperclip,
   Link2,
+  GitBranch,
   Trash2,
   UserRound,
   Flag,
@@ -30,6 +31,7 @@ export function TaskCardView({
   isDragging = false,
   isOverlay = false,
   taskFeatures = {},
+  relationsCount = 0,
   innerRef,
   style,
   listeners,
@@ -136,16 +138,21 @@ export function TaskCardView({
 
       {taskFeatures.planning !== false && (
         <div
-          className="mb-2 pl-1"
+          className="mb-2 flex items-center gap-1.5 pl-1"
           title={progressOverdue ? `Выполнено ${progress}% · срок пропущен` : `Выполнено ${progress}%`}
           aria-label={`Выполнено ${progress}%`}
         >
-          <div className="h-[2px] overflow-hidden rounded-full bg-slate-400/15 dark:bg-white/10">
+          <div className="h-[2px] flex-1 overflow-hidden rounded-full bg-slate-400/15 dark:bg-white/10">
             <div
               className="h-full rounded-full transition-all duration-300"
               style={{ width: `${progress}%`, background: progressGradient }}
             />
           </div>
+          <span className={`min-w-[1.6rem] text-right text-[0.52rem] font-semibold tabular-nums ${
+            progress >= 100 ? 'text-emerald-600 dark:text-emerald-300' : 'text-slate-400 dark:text-slate-500'
+          }`}>
+            {progress > 0 ? `${progress}%` : '0%'}
+          </span>
         </div>
       )}
 
@@ -169,6 +176,15 @@ export function TaskCardView({
             <span className="glass-chip" title="Ссылки">
               <Link2 size={11} />
               {linksCount}
+            </span>
+          )}
+
+          {relationsCount > 0 && taskFeatures.relations !== false && (
+            <span
+              className="glass-chip !text-indigo-600 dark:!text-indigo-300"
+              title={`Связанные задачи: ${relationsCount}`}
+            >
+              <GitBranch size={11} />
             </span>
           )}
 
@@ -239,6 +255,7 @@ export default function TaskCard({
   onToggleSelect,
   suppressSortableTransform = false,
   taskFeatures = {},
+  relationsCount = 0,
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
@@ -267,6 +284,7 @@ export default function TaskCard({
       onToggleSelect={onToggleSelect}
       isDragging={isDragging}
       taskFeatures={taskFeatures}
+      relationsCount={relationsCount}
       innerRef={setNodeRef}
       style={style}
       listeners={listeners}

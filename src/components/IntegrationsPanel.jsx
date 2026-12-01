@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Copy, KeyRound, Loader2, Plug, ShieldCheck, Trash2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import { apiUrl } from '../lib/appConfig';
 
 function formatDate(value) {
   if (!value) return '—';
@@ -102,7 +103,7 @@ export default function IntegrationsPanel() {
     }
   };
 
-  const apiBase = `${window.location.origin}/api/v1`;
+  const apiBase = apiUrl('/api/v1');
   const activeTokens = tokens.filter((token) => !token.revoked_at);
 
   return (
@@ -256,3 +257,4 @@ curl -X POST -H "Authorization: Bearer kb_..." \\
     </div>
   );
 }
+

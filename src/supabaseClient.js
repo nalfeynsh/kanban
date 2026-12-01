@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { APP_BASE_URL, IS_NATIVE } from './lib/appConfig';
 
 /**
  * Конфигурация Supabase.
@@ -15,12 +16,21 @@ import { createClient } from '@supabase/supabase-js';
 const envUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const DIRECT_URL = 'https://theybeeteusxwxboczhe.supabase.co';
 
+/*
+ * В APK/IPA приложение загружено с https://localhost, поэтому «свой домен»
+ * для прокси — это production-адрес. В браузере — текущий origin.
+ */
+const proxyBase = IS_NATIVE
+  ? APP_BASE_URL || window.location.origin
+  : window.location.origin;
+
 const useSameOrigin =
   import.meta.env.PROD &&
   typeof window !== 'undefined' &&
-  !import.meta.env.VITE_SUPABASE_DIRECT;
+  !import.meta.env.VITE_SUPABASE_DIRECT &&
+  Boolean(proxyBase);
 
-const supabaseUrl = useSameOrigin ? window.location.origin : envUrl || DIRECT_URL;
+const supabaseUrl = useSameOrigin ? proxyBase : envUrl || DIRECT_URL;
 
 const supabaseKey =
   import.meta.env.VITE_SUPABASE_ANON_KEY ||
@@ -43,6 +53,9 @@ export const supabase = createClient(supabaseUrl, supabaseKey);
  */
 export function authRedirectUrl() {
   if (typeof window === 'undefined') return undefined;
+  // Из нативной оболочки возвращаем на production-страницу: письма
+  // подтверждения и приглашения открываются в браузере.
+  if (IS_NATIVE) return `${APP_BASE_URL || DIRECT_URL}/`;
   const { origin, pathname } = window.location;
   return `${origin}${pathname}`;
 }

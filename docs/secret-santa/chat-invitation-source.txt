@@ -1,0 +1,58 @@
+[P0] style=Normal align=CENTER (1)
+«Тайный Санта» для ЦСИИИ — регистрация и участие
+  R0 b=True size=None text='«Тайный Санта» для '
+  R1 b=True size=None text='ЦСИИИ'
+  R2 b=True size=None text=' — регистрация и участие'
+[P1] style=Normal align=None
+Коллеги, добрый день!
+  R0 b=True size=None text='Коллеги, добрый день!'
+[P2] style=Normal align=None
+По запросу коллектива мы запустили сервис для новогоднего мероприятия «Тайный Санта» для подразделения ЦСИИ. Чтобы участвовать, пройдите несколько простых шагов — детали всегда можно посмотреть в инструкции по ссылке ниже.
+  R0 b=None size=None text='По запросу коллектива мы запустили сервис для новогоднего мероприятия «Тайный Санта» для подразделения '
+  R1 b=None size=None text='ЦСИИ'
+  R2 b=None size=None text='. Чтобы участвовать, пройдите несколько простых шагов — детали всегда можно посмотреть в инструкции по ссылке ниже.'
+[P3] style=Normal align=None
+1. Заполните таблицу
+Внесите свои данные в форму: ФИО, почта, комментарий.
+Таблица для заполнения (https://docs.google.com/spreadsheets/d/1qeAZraca7ogW_RcvgpPFzxtpji3cE4O-Ge22kPtlhqg/edit?usp=sharing)
+  R0 b=None size=None text='1. '
+  R1 b=True size=None text='Заполните таблицу'
+  R2 b=None size=None text='\nВ'
+  R3 b=None size=None text='несите свои данные в форму: ФИО, почта, комментарий.'
+  R4 b=None size=None text='\n'
+  R5 b=None size=None text=' ('
+  R6 b=None size=None text='https://docs.google.com/spreadsheets/d/1qeAZraca7ogW_RcvgpPFzxtpji3cE4O-Ge22kPtlhqg/edit?usp=sharing'
+  R7 b=None size=None text=')'
+[P4] style=Normal align=None
+2. Получите личную ссылку
+После заполнения я сформирую приглашения и напишу вашу ссылку в этой же таблице, в поле «Личная ссылка для подключения».
+  R0 b=None size=None text='2. '
+  R1 b=True size=None text='Получите личную ссылку'
+  R2 b=None size=None text='\nП'
+  R3 b=None size=None text='осле заполнения я сформирую приглашения и напишу вашу ссылку в этой же таблице, в поле «Личная ссылка для подключения».'
+[P5] style=Normal align=None
+Ссылка индивидуальная и разовая.
+  R0 b=None size=None text='Ссылка'
+  R1 b=None size=None text=' индивидуальная и разовая.'
+[P6] style=Normal align=None
+Перейдите по ней — почта подставится автоматически. Придумайте пароль и нажмите «Создать пароль и войти».
+  R0 b=None size=None text='Перейдите по ней — почта подставится автоматически. Придумайте пароль и нажмите «Создать пароль и войти».'
+[P7] style=Normal align=None
+3. Зайдите в сервис
+На странице сервиса в шапке будет кнопка «Санта» с красной кнопкой подарка — там вы заполните пожелания и дождётесь жеребьёвки.
+  R0 b=None size=None text='3. '
+  R1 b=True size=None text='Зайдите в сервис'
+  R2 b=None size=None text='\nНа странице сервиса в шапке будет кнопка «Санта» с красной кнопкой подарка — там вы заполните пожелания и дождётесь жеребьёвки.'
+[P8] style=Normal align=None
+4. Инструкция и вопросы
+Подробная инструкция: Тайный Санта — инструкция для участников (https://kanban.layero.app/santa-instruction.html)
+По любым вопросам обращайтесь лично ко мне — помогу и разъясню.
+  R0 b=None size=None text='4. Инструкция и вопросы'
+  R1 b=None size=None text='\nПодробная инструкция: '
+  R2 b=None size=None text=' ('
+  R3 b=None size=None text='https://kanban.layero.app/santa-instruction.html'
+  R4 b=None size=None text=')'
+  R5 b=None size=None text='\nПо любым вопросам обращайтесь лично ко мне — помогу и разъясню.'
+[P9] style=Normal align=None
+Спасибо!
+  R0 b=None size=None text='Спасибо!'

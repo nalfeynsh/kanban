@@ -72,11 +72,13 @@ export default function MemberProfileModal({
   currentRole = 'member',
   onDeleteMember,
   onRestoreMember,
+  onResetPassword,
 }) {
   const [copied, setCopied] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteReason, setDeleteReason] = useState('');
   const [memberBusy, setMemberBusy] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
   const [memberError, setMemberError] = useState('');
   const [restoreRole, setRestoreRole] = useState(member?.role || 'member');
   const [actingUntil, setActingUntil] = useState(member?.acting_until ? String(member.acting_until).slice(0, 10) : '');
@@ -115,6 +117,16 @@ export default function MemberProfileModal({
     const ok = await onRestoreMember(member.id, restoreRole || member.role);
     if (!ok) setMemberError('Не удалось восстановить сотрудника.');
     setMemberBusy(false);
+  };
+
+  const handleResetPassword = async () => {
+    if (!onResetPassword || resetBusy) return;
+    setResetBusy(true);
+    try {
+      await onResetPassword(member);
+    } finally {
+      setResetBusy(false);
+    }
   };
 
   return createPortal(
@@ -449,6 +461,18 @@ export default function MemberProfileModal({
           {isSelf && onEditSelf && (
             <button type="button" onClick={onEditSelf} className="glass-btn">
               Изменить
+            </button>
+          )}
+          {!isSelf && currentRole === 'admin' && !member.deleted_at && onResetPassword && (
+            <button
+              type="button"
+              onClick={handleResetPassword}
+              disabled={resetBusy}
+              className="glass-btn"
+              title="Создать одноразовую ссылку для смены пароля"
+            >
+              {resetBusy ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
+              Сбросить пароль
             </button>
           )}
           {!isSelf && canManageMembers && !member.deleted_at && (

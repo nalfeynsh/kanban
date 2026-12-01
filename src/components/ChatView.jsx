@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
+  ArrowLeft,
   Send,
   Search,
   MessageSquare,
@@ -23,6 +24,7 @@ import { telegramUrl } from '../lib/telegram';
 import { chatFileUrl } from '../lib/chat';
 import { stripTaskMarker } from '../lib/quote';
 import { canModerateChat, canModerateRole } from '../lib/permissions';
+import { openExternal } from '../lib/appConfig';
 import Avatar from './Avatar';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -162,6 +164,7 @@ export default function ChatView({
   currentUserId,
   currentUserRole = 'member',
   myRestriction = null,
+  teamMemberCount = null,
   loadingDialogs = false,
   loadingMessages = false,
   loadingCandidates = false,
@@ -175,6 +178,7 @@ export default function ChatView({
   onDeleteMessage,
   onForwardMessage,
   onClose,
+  onBack,
   onOpenProfile,
   onOpenTask,
   onStartDialog,
@@ -372,7 +376,7 @@ export default function ChatView({
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
     } catch {
-      window.open(url, '_blank', 'noopener');
+      openExternal(url);
     }
   };
 
@@ -413,7 +417,7 @@ export default function ChatView({
         {/* Список диалогов */}
         <aside
           className={`flex w-full shrink-0 flex-col border-r border-slate-300/50 dark:border-white/10 sm:w-[18.5rem] ${
-            activeId ? 'hidden sm:flex' : 'flex'
+            activeId ? 'hidden min-[900px]:flex' : 'flex'
           }`}
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-300/50 px-4 py-3 dark:border-white/10">
@@ -430,6 +434,15 @@ export default function ChatView({
                 title="Новый диалог"
               >
                 <Plus size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg p-1 text-slate-500 transition hover:bg-white/60 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white min-[900px]:hidden"
+                title="Закрыть чат"
+                aria-label="Закрыть чат"
+              >
+                <X size={17} />
               </button>
             </div>
           </div>
@@ -485,7 +498,7 @@ export default function ChatView({
                       </span>
                       <span className="flex items-center justify-between gap-2">
                         <span className="truncate text-[0.68rem] text-slate-500 dark:text-slate-400">
-                          {stripTaskMarker(teamDialog.last_message) || membersLabel(teamDialog.member_count)}
+                          {stripTaskMarker(teamDialog.last_message) || membersLabel(teamMemberCount ?? teamDialog.member_count)}
                         </span>
                         {teamDialog.unread > 0 && (
                           <span className="shrink-0 rounded-full bg-indigo-500 px-1.5 py-0.5 text-[0.58rem] font-bold text-white">
@@ -606,19 +619,30 @@ export default function ChatView({
         </aside>
 
         {/* Переписка */}
-        <section className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center gap-2 border-b border-slate-300/50 px-4 py-2.5 dark:border-white/10">
+        <section className={`flex min-w-0 flex-1 flex-col ${activeId ? '' : 'hidden min-[900px]:flex'}`}>
+          <div className="flex items-center gap-2 border-b border-slate-300/50 px-3 py-2.5 sm:px-4 dark:border-white/10">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="rounded-xl p-1.5 text-slate-500 transition hover:bg-white/60 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white min-[900px]:hidden"
+                title="К списку диалогов"
+                aria-label="К списку диалогов"
+              >
+                <ArrowLeft size={18} />
+              </button>
+            )}
             {isTeam ? (
               <>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-sky-400 text-white">
+                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-sky-400 text-white sm:flex">
                   <Users size={15} />
                 </span>
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
                     Общий чат команды
                   </span>
                   <span className="block text-[0.62rem] text-slate-500 dark:text-slate-400">
-                    {membersLabel(activeDialog?.member_count)} · видят все
+                    {membersLabel(teamMemberCount ?? activeDialog?.member_count)} · видят все
                   </span>
                 </span>
               </>
@@ -627,7 +651,7 @@ export default function ChatView({
                 <button
                   type="button"
                   onClick={() => onOpenProfile?.(peer)}
-                  className="flex min-w-0 items-center gap-2 rounded-xl px-1 py-0.5 text-left transition hover:bg-white/50 dark:hover:bg-white/5"
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1 py-0.5 text-left transition hover:bg-white/50 dark:hover:bg-white/5"
                   title="Открыть профиль"
                 >
                   <Avatar
@@ -650,7 +674,7 @@ export default function ChatView({
                     href={peerTelegram}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="glass-btn ml-auto !px-2 !py-1 !text-[0.65rem]"
+                    className="glass-btn hidden !px-2 !py-1 !text-[0.65rem] sm:inline-flex"
                     title="Открыть Telegram"
                   >
                     <ExternalLink size={12} /> Telegram
@@ -660,7 +684,7 @@ export default function ChatView({
                 <button
                   type="button"
                   onClick={() => onOpenProfile?.(peer)}
-                  className={`glass-btn !px-2 !py-1 !text-[0.65rem] ${peerTelegram ? '' : 'ml-auto'}`}
+                  className="glass-btn hidden !px-2 !py-1 !text-[0.65rem] sm:inline-flex"
                   title="Профиль сотрудника"
                 >
                   <UserRound size={12} />
@@ -669,6 +693,16 @@ export default function ChatView({
             ) : (
               <p className="text-xs text-slate-500 dark:text-slate-400">Выберите диалог</p>
             )}
+
+            <button
+              type="button"
+              onClick={openPicker}
+              className="glass-btn !px-2 !py-1 !text-[0.65rem] min-[900px]:hidden"
+              title="Новый диалог"
+              aria-label="Новый диалог"
+            >
+              <Plus size={14} />
+            </button>
 
             {canModerate && (
               <button
@@ -1081,3 +1115,4 @@ export default function ChatView({
     </div>
   );
 }
+

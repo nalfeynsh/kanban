@@ -24,6 +24,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  Upload,
   Users,
   Vote,
   X,
@@ -32,6 +33,7 @@ import {
 } from 'lucide-react';
 import Avatar from '../../components/Avatar';
 import { supabase } from '../../supabaseClient';
+import { appUrl } from '../../lib/appConfig';
 import {
   addBoardComment,
   createBoardObject,
@@ -47,6 +49,7 @@ import {
   uploadBoardMedia,
 } from './boardApi';
 import { buildBpmnXml } from './bpmnExport';
+import { parseBpmnXml } from './bpmnImport';
 
 const STICKY_COLORS = ['#fef08a', '#fbcfe8', '#bfdbfe', '#bbf7d0', '#fed7aa', '#e9d5ff'];
 const SHAPE_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
@@ -298,6 +301,7 @@ async function renderBoardToCanvas(objects) {
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
   ctx.scale(scale, scale);
   ctx.translate(-minX, -minY);
   ctx.fillStyle = '#f1f5f9';
@@ -564,7 +568,7 @@ export default function WhiteboardView({ project, userId, profile, authorById, c
   const [comments, setComments] = useState([]);
   const [votes, setVotes] = useState([]);
   const frames = objects
-    .filter((item) => item.type === 'frame')
+    .filter((item) => item && item.type === 'frame')
     .sort((a, b) => (a.y - b.y) || (a.x - b.x));
   const [collaborators, setCollaborators] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -579,6 +583,9 @@ export default function WhiteboardView({ project, userId, profile, authorById, c
   const [artifactEditor, setArtifactEditor] = useState(null);
   const [showExport, setShowExport] = useState(false);
   const [bpmnCheck, setBpmnCheck] = useState(null);
+  const [bpmnImport, setBpmnImport] = useState(null);
+  const [importingBpmn, setImportingBpmn] = useState(false);
+  const bpmnImportInputRef = useRef(null);
   const [taskPicker, setTaskPicker] = useState(null);
   const [taskSearch, setTaskSearch] = useState('');
   const [shapeKind, setShapeKind] = useState('rect');
@@ -1073,22 +1080,23 @@ export default function WhiteboardView({ project, userId, profile, authorById, c
 
   useEffect(() => {
     const onMove = (event) => {
-      if (dragRef.current) {
+      const drag = dragRef.current;
+      if (drag) {
         const world = screenToWorld(event.clientX, event.clientY);
-        const dx = world.x - dragRef.current.startX;
-        const dy = world.y - dragRef.current.startY;
+        const dx = world.x - drag.startX;
+        const dy = world.y - drag.startY;
         if (Math.abs(dx) > 1 || Math.abs(dy) > 1) movedRef.current = true;
         setObjects((prev) =>
           prev.map((item) => {
-            if (item.id !== dragRef.current.id) return item;
-            if (dragRef.current.mode === 'resize') {
+            if (!item || item.id !== drag.id) return item;
+            if (drag.mode === 'resize') {
               return {
                 ...item,
-                width: Math.max(60, dragRef.current.originWidth + dx),
-                height: Math.max(40, dragRef.current.originHeight + dy),
+                width: Math.max(60, drag.originWidth + dx),
+                height: Math.max(40, drag.originHeight + dy),
               };
             }
-            return { ...item, x: dragRef.current.originX + dx, y: dragRef.current.originY + dy };
+            return { ...item, x: drag.originX + dx, y: drag.originY + dy };
           }),
         );
       }
@@ -1106,14 +1114,15 @@ export default function WhiteboardView({ project, userId, profile, authorById, c
       }
     };
     const onUp = () => {
-      if (dragRef.current) {
-        const current = objectsRef.current.find((item) => item.id === dragRef.current.id);
+      const drag = dragRef.current;
+      if (drag) {
+        const current = objectsRef.current.find((item) => item.id === drag.id);
         if (current && movedRef.current) {
           saveObject(current.id, { x: current.x, y: current.y, width: current.width, height: current.height });
           pushHistory({
             type: 'patch',
             id: current.id,
-            before: dragRef.current.before,
+            before: drag.before,
             after: { x: current.x, y: current.y, width: current.width, height: current.height },
           });
           channelRef.current?.send({
@@ -1584,7 +1593,7 @@ export default function WhiteboardView({ project, userId, profile, authorById, c
   }, [objects.length]);
 
   const copyFrameLink = async (frame) => {
-    const url = `${window.location.origin}/#whiteboard?frame=${frame.id}`;
+    const url = `${appUrl(`/#whiteboard?frame=${frame.id}`)}`;
     try {
       await navigator.clipboard.writeText(url);
       showToast('Ссылка на фрейм скопирована');
@@ -1689,6 +1698,68 @@ export default function WhiteboardView({ project, userId, profile, authorById, c
     showToast('BPMN 2.0 XML сформирован');
   };
 
+  const handleBpmnImportFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !canEdit) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setError('BPMN-файл больше 10 МБ');
+      return;
+    }
+    setShowExport(false);
+    try {
+      const xml = await file.text();
+      const parsed = parseBpmnXml(xml, { fileName: file.name });
+      if (parsed.objects.length === 0 && parsed.connectors.length === 0) {
+        setError('В BPMN-файле не найдено поддерживаемых элементов');
+        return;
+      }
+      setBpmnImport({ ...parsed, fileName: file.name });
+    } catch (importError) {
+      setError(importError.message || 'Не удалось разобрать BPMN');
+    }
+  };
+
+  const confirmBpmnImport = async () => {
+    if (!bpmnImport || !canEdit || importingBpmn) return;
+    setImportingBpmn(true);
+    setError('');
+    const idMap = new Map();
+    const savedIds = [];
+    for (const draft of bpmnImport.objects) {
+      const saved = await addObject(draft.type, draft.data, {
+        x: draft.x,
+        y: draft.y,
+        width: draft.width,
+        height: draft.height,
+        recordHistory: false,
+      });
+      if (saved) {
+        idMap.set(draft.sourceId, saved.id);
+        savedIds.push(saved.id);
+      }
+    }
+    for (const connector of bpmnImport.connectors) {
+      const from = idMap.get(connector.sourceRef);
+      const to = idMap.get(connector.targetRef);
+      if (!from || !to) continue;
+      const saved = await addObject(
+        'connector',
+        { from, to, label: connector.data.label || '', variant: 'bpmn' },
+        { recordHistory: false },
+      );
+      if (saved) savedIds.push(saved.id);
+    }
+    setImportingBpmn(false);
+    if (savedIds.length === 0) {
+      setError('Не удалось сохранить импортированные элементы');
+      return;
+    }
+    pushHistory({ type: 'deleteMany', ids: savedIds });
+    setBpmnImport(null);
+    showToast(`Импортировано объектов: ${savedIds.length}`);
+  };
+
   const saveTaskLink = async (task) => {    if (!taskPicker || !task) return;
     const object = objectsRef.current.find((item) => item.id === taskPicker.id);
     if (!object) {
@@ -1776,7 +1847,7 @@ export default function WhiteboardView({ project, userId, profile, authorById, c
     setShowSettings(false);
   };
 
-  const objectById = useMemo(() => new Map(objects.map((item) => [item.id, item])), [objects]);
+  const objectById = useMemo(() => new Map(objects.filter(Boolean).map((item) => [item.id, item])), [objects]);
 
   if (loading) {
     return (
@@ -1847,7 +1918,7 @@ export default function WhiteboardView({ project, userId, profile, authorById, c
           <Presentation size={16} />
         </button>
         <div className="relative">
-          <button type="button" onClick={() => setShowExport((value) => !value)} className="rounded-xl p-2 text-slate-600 hover:bg-white/80 dark:text-slate-300 dark:hover:bg-white/10" title="Экспорт доски">
+          <button type="button" onClick={() => setShowExport((value) => !value)} className="rounded-xl p-2 text-slate-600 hover:bg-white/80 dark:text-slate-300 dark:hover:bg-white/10" title="Экспорт и импорт">
             <Download size={16} />
           </button>
           {showExport && (
@@ -1861,6 +1932,23 @@ export default function WhiteboardView({ project, userId, profile, authorById, c
               <button type="button" onClick={exportBpmnXml} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-slate-700 hover:bg-white/60 dark:text-slate-200 dark:hover:bg-white/10">
                 <FileCode2 size={13} /> BPMN 2.0 XML
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExport(false);
+                  bpmnImportInputRef.current?.click();
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-slate-700 hover:bg-white/60 dark:text-slate-200 dark:hover:bg-white/10"
+              >
+                <Upload size={13} /> Импорт BPMN
+              </button>
+              <input
+                ref={bpmnImportInputRef}
+                type="file"
+                accept=".bpmn,.xml,application/xml,text/xml"
+                onChange={handleBpmnImportFile}
+                className="hidden"
+              />
             </div>
           )}
         </div>
@@ -1998,6 +2086,71 @@ export default function WhiteboardView({ project, userId, profile, authorById, c
                   <Download size={13} /> Скачать XML
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {bpmnImport && (
+        <div
+          className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-sm"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget && !importingBpmn) setBpmnImport(null);
+          }}
+        >
+          <div className="glass-panel flex max-h-[82vh] w-full max-w-lg flex-col rounded-3xl p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="flex items-center gap-1.5 text-sm font-bold text-slate-800 dark:text-slate-100">
+                  <Upload size={15} /> Импорт BPMN
+                </p>
+                <p className="mt-0.5 text-[0.65rem] text-slate-500">
+                  {bpmnImport.fileName} · пулов: {bpmnImport.stats.pools}, дорожек: {bpmnImport.stats.lanes},
+                  элементов: {bpmnImport.stats.nodes}, связей: {bpmnImport.stats.flows}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBpmnImport(null)}
+                disabled={importingBpmn}
+                className="rounded-lg p-1 text-slate-500 hover:bg-white/60 dark:hover:bg-white/10"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="scrollbar-slim mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto">
+              {bpmnImport.warnings.length === 0 ? (
+                <div className="rounded-xl border border-emerald-300/60 bg-emerald-500/10 px-2.5 py-2 text-[0.65rem] text-emerald-700 dark:text-emerald-300">
+                  Все элементы распознаны. Импорт добавит их на доску, текущие объекты останутся.
+                </div>
+              ) : (
+                bpmnImport.warnings.map((warning, index) => (
+                  <div
+                    key={`${warning.level}-${index}`}
+                    className="rounded-xl border border-amber-300/60 bg-amber-500/10 px-2.5 py-1.5 text-[0.65rem] text-amber-700 dark:text-amber-300"
+                  >
+                    {warning.message}
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="mt-3 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBpmnImport(null)}
+                disabled={importingBpmn}
+                className="glass-btn !px-3 !py-1.5 !text-xs"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={confirmBpmnImport}
+                disabled={importingBpmn}
+                className="glass-btn glass-btn-primary !px-3 !py-1.5 !text-xs"
+              >
+                <Upload size={13} /> {importingBpmn ? 'Импортируем…' : 'Добавить на доску'}
+              </button>
             </div>
           </div>
         </div>
@@ -2576,3 +2729,4 @@ export default function WhiteboardView({ project, userId, profile, authorById, c
     </div>
   );
 }
+

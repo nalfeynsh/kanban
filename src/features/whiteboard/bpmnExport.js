@@ -254,9 +254,6 @@ export function buildBpmnXml(objects = [], { name = 'BPMN-диаграмма' } 
     (sequenceByProcess.get(processId) || []).forEach((flow) => {
       xml.push(`    <bpmn:sequenceFlow id="${flow.id}" name="${esc(flow.label)}" sourceRef="${flow.sourceRef}" targetRef="${flow.targetRef}" />`);
     });
-    (sequenceByProcess.get(processId) || []).forEach((flow) => {
-      xml.push(`    <bpmn:sequenceFlow id="${flow.id}" name="${esc(flow.label)}" sourceRef="${flow.sourceRef}" targetRef="${flow.targetRef}" />`);
-    });
     xml.push('  </bpmn:process>');
   });
 

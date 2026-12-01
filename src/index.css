@@ -353,7 +353,8 @@ textarea.glass-input {
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	grid-template-areas: "brand nav actions";
 	align-items: center;
-	gap: 0.75rem;
+	column-gap: 1.5rem;
+	row-gap: 0.75rem;
 }
 
 .header-brand {
@@ -666,7 +667,7 @@ textarea.glass-input {
    КОЛОНКИ КАНБАНА
    ============================================================ */
 .column-shell {
-	width: clamp(14.5rem, 23vw, 19rem);
+	width: clamp(15.5rem, 24vw, 20.5rem);
 	background: var(--glass-bg);
 	backdrop-filter: blur(22px) saturate(165%);
 	-webkit-backdrop-filter: blur(22px) saturate(165%);
@@ -1051,4 +1052,1407 @@ textarea.glass-input {
 }
 @media (prefers-reduced-motion: reduce) {
   .santa-flake, .santa-tree, .santa-candy { animation: none; }
+}
+
+/* ============================================================
+   МОБИЛЬНОЕ ПРИЛОЖЕНИЕ (APK / PWA)
+   ============================================================ */
+:root {
+	--mobile-nav-h: calc(4.15rem + env(safe-area-inset-bottom));
+	--mobile-topbar-h: 3.9rem;
+}
+
+.mobile-shell {
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+	min-height: 100vh;
+	height: 100dvh;
+	min-height: 100dvh;
+	overflow: hidden;
+	overscroll-behavior: none;
+}
+
+.mobile-shell.app-bg::before,
+.mobile-shell.app-bg::after {
+	opacity: 0.35;
+	animation: none;
+}
+
+/* --- Шапка --- */
+.mobile-topbar {
+	position: relative;
+	z-index: 30;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: calc(env(safe-area-inset-top) + 0.55rem) 0.9rem 0.6rem;
+	border-bottom: 1px solid var(--glass-border-soft);
+	background: rgba(255, 255, 255, 0.72);
+	backdrop-filter: blur(22px) saturate(170%);
+	-webkit-backdrop-filter: blur(22px) saturate(170%);
+}
+
+.dark .mobile-topbar {
+	background: rgba(10, 15, 32, 0.76);
+}
+
+.mobile-project-switch {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	min-width: 0;
+	padding: 0.2rem 0.35rem 0.2rem 0.15rem;
+	border: 0;
+	background: transparent;
+	color: var(--ink);
+	cursor: pointer;
+	border-radius: 0.9rem;
+	text-align: left;
+}
+
+.mobile-project-switch:active {
+	background: rgba(99, 102, 241, 0.08);
+}
+
+.mobile-logo {
+	width: 2.15rem;
+	height: 2.15rem;
+	object-fit: contain;
+	flex-shrink: 0;
+}
+
+.dark .mobile-logo {
+	filter: brightness(1.35) saturate(1.15);
+}
+
+.mobile-project-caption {
+	display: block;
+	font-size: 0.58rem;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--ink-muted);
+	line-height: 1;
+	margin-bottom: 0.2rem;
+}
+
+.mobile-project-name {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	max-width: min(62vw, 15rem);
+	font-size: 0.95rem;
+	font-weight: 700;
+	line-height: 1.15;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.mobile-project-name svg {
+	flex-shrink: 0;
+	color: var(--ink-muted);
+}
+
+.mobile-topbar-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	flex-shrink: 0;
+}
+
+.mobile-icon-btn,
+.mobile-avatar-btn {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2.75rem;
+	height: 2.75rem;
+	border-radius: 999px;
+	border: 1px solid var(--glass-border-soft);
+	background: rgba(255, 255, 255, 0.55);
+	color: var(--ink-soft);
+	cursor: pointer;
+}
+
+.dark .mobile-icon-btn,
+.dark .mobile-avatar-btn {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.mobile-icon-btn:active,
+.mobile-avatar-btn:active {
+	transform: scale(0.94);
+}
+
+.mobile-avatar-btn {
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	background: transparent;
+}
+
+.mobile-badge {
+	position: absolute;
+	top: 0.15rem;
+	right: 0.1rem;
+	min-width: 1.05rem;
+	height: 1.05rem;
+	padding: 0 0.25rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 999px;
+	background: #f43f5e;
+	color: #fff;
+	font-size: 0.55rem;
+	font-weight: 700;
+	box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
+}
+
+.dark .mobile-badge {
+	box-shadow: 0 0 0 2px #0b1020;
+}
+
+/* --- Основная область --- */
+.mobile-main {
+	flex: 1;
+	min-height: 0;
+	position: relative;
+}
+
+.mobile-main-fixed {
+	overflow: hidden;
+}
+
+.mobile-main-scroll {
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+	padding-bottom: var(--mobile-nav-h);
+}
+
+/* --- Нижняя навигация --- */
+.mobile-tabbar {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 40;
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 0.15rem;
+	padding: 0.4rem 0.4rem calc(0.4rem + env(safe-area-inset-bottom));
+	border-top: 1px solid var(--glass-border-soft);
+	background: rgba(255, 255, 255, 0.86);
+	backdrop-filter: blur(24px) saturate(180%);
+	-webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+
+.dark .mobile-tabbar {
+	background: rgba(8, 12, 26, 0.88);
+}
+
+.mobile-tab {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.18rem;
+	min-height: 3.15rem;
+	border: 0;
+	border-radius: 0.95rem;
+	background: transparent;
+	color: var(--ink-muted);
+	font-size: 0.62rem;
+	font-weight: 600;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+.mobile-tab.is-active {
+	color: #4f46e5;
+	background: rgba(99, 102, 241, 0.1);
+}
+
+.dark .mobile-tab.is-active {
+	color: #c7d2fe;
+	background: rgba(99, 102, 241, 0.18);
+}
+
+.mobile-tab-icon {
+	position: relative;
+	display: inline-flex;
+}
+
+.mobile-tab-badge {
+	position: absolute;
+	top: -0.45rem;
+	right: -0.7rem;
+	min-width: 1rem;
+	height: 1rem;
+	padding: 0 0.22rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 999px;
+	background: #f43f5e;
+	color: #fff;
+	font-size: 0.52rem;
+	font-weight: 700;
+	box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8);
+}
+
+.dark .mobile-tab-badge {
+	box-shadow: 0 0 0 2px #0b1020;
+}
+
+/* --- Доска --- */
+.mobile-board {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	padding-bottom: var(--mobile-nav-h);
+}
+
+.mobile-board-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.6rem 0.85rem 0.3rem;
+}
+
+.mobile-search {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	flex: 1;
+	min-width: 0;
+	height: 2.7rem;
+	padding: 0 0.75rem;
+	border-radius: 1rem;
+	border: 1px solid var(--glass-border);
+	background: rgba(255, 255, 255, 0.72);
+	box-shadow: 0 8px 22px -18px rgba(30, 41, 99, 0.6);
+}
+
+.dark .mobile-search {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.mobile-search input {
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--ink);
+	font-size: 0.9rem;
+}
+
+.mobile-search input::placeholder {
+	color: var(--ink-muted);
+}
+
+.mobile-search input::-webkit-search-cancel-button {
+	display: none;
+}
+
+.mobile-search button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.9rem;
+	height: 1.9rem;
+	border: 0;
+	border-radius: 999px;
+	background: rgba(100, 116, 139, 0.12);
+	color: var(--ink-muted);
+	cursor: pointer;
+}
+
+.mobile-tool-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2.7rem;
+	height: 2.7rem;
+	flex-shrink: 0;
+	border-radius: 1rem;
+	border: 1px solid var(--glass-border);
+	background: rgba(255, 255, 255, 0.72);
+	color: var(--ink-soft);
+	cursor: pointer;
+}
+
+.dark .mobile-tool-btn {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.mobile-tool-btn:active {
+	transform: scale(0.94);
+}
+
+.mobile-filter-row {
+	display: flex;
+	gap: 0.4rem;
+	overflow-x: auto;
+	padding: 0.15rem 0.85rem 0.55rem;
+	scrollbar-width: none;
+}
+
+.mobile-filter-row::-webkit-scrollbar {
+	display: none;
+}
+
+.mobile-filter-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	flex-shrink: 0;
+	height: 2.05rem;
+	padding: 0 0.75rem;
+	border-radius: 999px;
+	border: 1px solid var(--glass-border-soft);
+	background: rgba(255, 255, 255, 0.5);
+	color: var(--ink-soft);
+	font-size: 0.76rem;
+	font-weight: 600;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+.dark .mobile-filter-chip {
+	background: rgba(255, 255, 255, 0.05);
+}
+
+.mobile-filter-chip.is-active {
+	border-color: transparent;
+	background: linear-gradient(135deg, #6366f1, #0ea5e9);
+	color: #fff;
+	box-shadow: 0 8px 18px -12px rgba(49, 46, 129, 0.9);
+}
+
+.mobile-filter-chip:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.mobile-filter-danger.is-active {
+	background: linear-gradient(135deg, #e11d48, #fb7185);
+	box-shadow: 0 8px 18px -12px rgba(190, 18, 60, 0.9);
+}
+
+.mobile-filter-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.15rem;
+	height: 1.15rem;
+	padding: 0 0.25rem;
+	border-radius: 999px;
+	background: rgba(100, 116, 139, 0.16);
+	font-size: 0.62rem;
+	font-weight: 700;
+}
+
+.mobile-filter-chip.is-active .mobile-filter-count {
+	background: rgba(255, 255, 255, 0.24);
+	color: #fff;
+}
+
+.mobile-filter-member {
+	max-width: 12rem;
+}
+
+.mobile-readonly {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	margin: 0 0.85rem 0.5rem;
+	padding: 0.55rem 0.7rem;
+	border-radius: 0.9rem;
+	border: 1px solid rgba(245, 158, 11, 0.5);
+	background: rgba(245, 158, 11, 0.12);
+	color: #92400e;
+	font-size: 0.7rem;
+	line-height: 1.3;
+}
+
+.dark .mobile-readonly {
+	color: #fcd34d;
+}
+
+.mobile-readonly button {
+	flex-shrink: 0;
+	height: 1.9rem;
+	padding: 0 0.6rem;
+	border: 0;
+	border-radius: 0.7rem;
+	background: #d97706;
+	color: #fff;
+	font-size: 0.68rem;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.mobile-readonly-done {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+	flex-shrink: 0;
+	color: #047857;
+	font-weight: 700;
+}
+
+.dark .mobile-readonly-done {
+	color: #6ee7b7;
+}
+
+.mobile-column-tabs {
+	display: flex;
+	gap: 0.4rem;
+	overflow-x: auto;
+	padding: 0 0.85rem 0.55rem;
+	scrollbar-width: none;
+}
+
+.mobile-column-tabs::-webkit-scrollbar {
+	display: none;
+}
+
+.mobile-column-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	flex-shrink: 0;
+	height: 2.4rem;
+	padding: 0 0.8rem;
+	border-radius: 0.85rem;
+	border: 1px solid var(--glass-border-soft);
+	background: rgba(255, 255, 255, 0.42);
+	color: var(--ink-soft);
+	font-size: 0.78rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.dark .mobile-column-tab {
+	background: rgba(255, 255, 255, 0.04);
+}
+
+.mobile-column-tab.is-active {
+	background: rgba(255, 255, 255, 0.92);
+	color: #312e81;
+	border-color: rgba(99, 102, 241, 0.45);
+	box-shadow: 0 10px 22px -18px rgba(49, 46, 129, 0.8);
+}
+
+.dark .mobile-column-tab.is-active {
+	background: rgba(99, 102, 241, 0.2);
+	color: #e0e7ff;
+}
+
+.mobile-column-dot {
+	width: 0.45rem;
+	height: 0.45rem;
+	border-radius: 999px;
+	flex-shrink: 0;
+}
+
+.mobile-column-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.2rem;
+	height: 1.2rem;
+	padding: 0 0.25rem;
+	border-radius: 999px;
+	background: rgba(100, 116, 139, 0.14);
+	font-size: 0.62rem;
+	font-weight: 700;
+}
+
+.mobile-column-tab.is-active .mobile-column-count {
+	background: rgba(99, 102, 241, 0.16);
+	color: #4338ca;
+}
+
+.dark .mobile-column-tab.is-active .mobile-column-count {
+	background: rgba(255, 255, 255, 0.14);
+	color: #e0e7ff;
+}
+
+.mobile-column-pager {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scroll-snap-type: x mandatory;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+	-webkit-overflow-scrolling: touch;
+}
+
+.mobile-column-pager::-webkit-scrollbar {
+	display: none;
+}
+
+.mobile-column {
+	display: flex;
+	flex-direction: column;
+	min-width: 100%;
+	width: 100%;
+	min-height: 0;
+	padding: 0 0.85rem;
+	scroll-snap-align: start;
+	scroll-snap-stop: always;
+}
+
+.mobile-column-head {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+	padding: 0.2rem 0.1rem 0.55rem;
+}
+
+.mobile-column-accent {
+	width: 0.25rem;
+	height: 2.15rem;
+	border-radius: 999px;
+	flex-shrink: 0;
+}
+
+.mobile-column-title {
+	margin: 0;
+	font-size: 1.02rem;
+	font-weight: 700;
+	line-height: 1.2;
+	color: var(--ink);
+}
+
+.mobile-column-subtitle {
+	margin: 0.1rem 0 0;
+	font-size: 0.65rem;
+	color: var(--ink-muted);
+}
+
+.mobile-column-owner {
+	display: inline-flex;
+	flex-shrink: 0;
+}
+
+.mobile-column-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+	overscroll-behavior-y: contain;
+	padding-bottom: 5.4rem;
+}
+
+.mobile-column-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	margin-top: 0.5rem;
+	padding: 2.2rem 1rem;
+	border-radius: 1.2rem;
+	border: 1px dashed var(--glass-border);
+	color: var(--ink-muted);
+	font-size: 0.78rem;
+	text-align: center;
+}
+
+.mobile-column-empty-add,
+.mobile-column-add {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.35rem;
+	width: 100%;
+	min-height: 2.85rem;
+	margin-top: 0.35rem;
+	border-radius: 0.9rem;
+	border: 1px dashed var(--glass-border);
+	background: transparent;
+	color: var(--ink-muted);
+	font-size: 0.78rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.mobile-column-empty-add {
+	width: auto;
+	padding: 0 0.9rem;
+	border-style: solid;
+	background: rgba(99, 102, 241, 0.1);
+	color: #4f46e5;
+}
+
+.dark .mobile-column-empty-add {
+	color: #c7d2fe;
+}
+
+.mobile-column-add:active,
+.mobile-column-empty-add:active {
+	background: rgba(99, 102, 241, 0.14);
+}
+
+.mobile-column-hint {
+	margin: 0.4rem 0 0;
+	font-size: 0.62rem;
+	text-align: center;
+	color: var(--ink-muted);
+}
+
+.mobile-task-card .glass-card {
+	margin-bottom: 0.6rem;
+	padding: 0.9rem;
+	border-radius: 1.1rem;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+.mobile-task-card .glass-card:active {
+	transform: scale(0.985);
+}
+
+.mobile-task-card .glass-card > p {
+	font-size: 0.9rem;
+	line-height: 1.35;
+}
+
+.mobile-task-card .glass-card .glass-chip {
+	font-size: 0.66rem;
+}
+
+.mobile-fab {
+	position: fixed;
+	right: 1rem;
+	bottom: calc(var(--mobile-nav-h) + 0.85rem);
+	z-index: 35;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 3.5rem;
+	height: 3.5rem;
+	border: 0;
+	border-radius: 999px;
+	background: linear-gradient(135deg, #6366f1, #0ea5e9);
+	color: #fff;
+	box-shadow: 0 18px 36px -14px rgba(49, 46, 129, 0.85);
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+.mobile-fab:active {
+	transform: scale(0.94);
+}
+
+.mobile-empty {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.45rem;
+	height: 100%;
+	padding: 2rem 1.25rem;
+	color: var(--ink-muted);
+	text-align: center;
+}
+
+.mobile-empty-title {
+	margin: 0;
+	font-size: 1rem;
+	font-weight: 700;
+	color: var(--ink);
+}
+
+.mobile-empty-text {
+	margin: 0;
+	font-size: 0.8rem;
+	max-width: 18rem;
+}
+
+.mobile-demo-back {
+	margin-top: 0.5rem;
+	height: 2.6rem;
+	padding: 0 1rem;
+	border-radius: 0.9rem;
+	border: 0;
+	background: #4f46e5;
+	color: #fff;
+	font-size: 0.8rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.mobile-search-empty {
+	position: absolute;
+	left: 50%;
+	bottom: calc(var(--mobile-nav-h) + 4.6rem);
+	transform: translateX(-50%);
+	z-index: 20;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.5rem 0.75rem;
+	border-radius: 999px;
+	background: rgba(15, 23, 42, 0.88);
+	color: #fff;
+	font-size: 0.72rem;
+	white-space: nowrap;
+	box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.5);
+}
+
+.mobile-search-empty p {
+	margin: 0;
+	max-width: 12rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.mobile-search-empty button {
+	border: 0;
+	border-radius: 999px;
+	padding: 0.25rem 0.55rem;
+	background: rgba(255, 255, 255, 0.16);
+	color: #fff;
+	font-size: 0.68rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.mobile-refreshing {
+	position: absolute;
+	top: 4.4rem;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 20;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.35rem 0.7rem;
+	border-radius: 999px;
+	background: rgba(15, 23, 42, 0.82);
+	color: #fff;
+	font-size: 0.68rem;
+}
+
+/* --- Нижний лист «Ещё» --- */
+.mobile-sheet-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 45;
+	display: flex;
+	align-items: flex-end;
+	background: rgba(15, 23, 42, 0.42);
+	backdrop-filter: blur(3px);
+	-webkit-backdrop-filter: blur(3px);
+	animation: mobile-fade-in 0.16s ease-out;
+}
+
+.mobile-sheet {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	max-height: 90dvh;
+	border-radius: 1.6rem 1.6rem 0 0;
+	border: 1px solid var(--glass-border);
+	border-bottom: 0;
+	background: var(--glass-bg-strong);
+	box-shadow: 0 -24px 60px -22px rgba(15, 23, 42, 0.55);
+	backdrop-filter: blur(30px) saturate(170%);
+	-webkit-backdrop-filter: blur(30px) saturate(170%);
+	padding-bottom: env(safe-area-inset-bottom);
+	animation: mobile-sheet-up 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mobile-sheet-handle {
+	width: 2.6rem;
+	height: 0.28rem;
+	margin: 0.5rem auto 0.15rem;
+	border-radius: 999px;
+	background: rgba(100, 116, 139, 0.35);
+}
+
+.mobile-sheet-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0.35rem 1.1rem 0.5rem;
+}
+
+.mobile-sheet-head h2 {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 700;
+	color: var(--ink);
+}
+
+.mobile-sheet-head button {
+	border: 0;
+	background: transparent;
+	color: var(--ink-muted);
+	font-size: 0.78rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.mobile-sheet-scroll {
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+	padding: 0 0.9rem 1rem;
+}
+
+.mobile-sheet-group {
+	margin: 0.55rem 0.25rem 0.45rem;
+	font-size: 0.6rem;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--ink-muted);
+}
+
+.mobile-sheet-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0.45rem;
+}
+
+.mobile-sheet-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+}
+
+.mobile-sheet-item {
+	display: flex;
+	align-items: center;
+	gap: 0.7rem;
+	width: 100%;
+	min-height: 3.2rem;
+	padding: 0.55rem 0.65rem;
+	border-radius: 1rem;
+	border: 1px solid var(--glass-border-soft);
+	background: rgba(255, 255, 255, 0.48);
+	color: var(--ink);
+	cursor: pointer;
+	text-align: left;
+}
+
+.dark .mobile-sheet-item {
+	background: rgba(255, 255, 255, 0.05);
+}
+
+.mobile-sheet-item:active {
+	background: rgba(99, 102, 241, 0.12);
+}
+
+.mobile-sheet-item.is-danger {
+	color: #e11d48;
+	border-color: rgba(244, 63, 94, 0.28);
+	background: rgba(244, 63, 94, 0.07);
+}
+
+.mobile-sheet-icon {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2.4rem;
+	height: 2.4rem;
+	flex-shrink: 0;
+	border-radius: 0.8rem;
+	background: rgba(99, 102, 241, 0.12);
+	color: #4f46e5;
+}
+
+.dark .mobile-sheet-icon {
+	color: #c7d2fe;
+	background: rgba(99, 102, 241, 0.2);
+}
+
+.mobile-sheet-item.is-danger .mobile-sheet-icon {
+	background: rgba(244, 63, 94, 0.12);
+	color: #e11d48;
+}
+
+.mobile-sheet-badge {
+	position: absolute;
+	top: -0.2rem;
+	right: -0.2rem;
+	min-width: 1rem;
+	height: 1rem;
+	padding: 0 0.2rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 999px;
+	background: #f43f5e;
+	color: #fff;
+	font-size: 0.52rem;
+	font-weight: 700;
+}
+
+.mobile-sheet-label {
+	display: block;
+	font-size: 0.84rem;
+	font-weight: 600;
+	line-height: 1.2;
+}
+
+.mobile-sheet-hint {
+	display: block;
+	margin-top: 0.1rem;
+	font-size: 0.64rem;
+	color: var(--ink-muted);
+}
+
+.mobile-sheet-version {
+	margin: 1.1rem 0 0.3rem;
+	text-align: center;
+	font-size: 0.63rem;
+	color: var(--ink-muted);
+}
+
+/* --- Полноэкранные модалки на телефоне --- */
+@media (max-width: 900px) {
+	.modal-overlay {
+		padding: 0;
+		align-items: stretch;
+		justify-content: stretch;
+		background: rgba(15, 23, 42, 0.55);
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+	}
+
+	.modal-panel {
+		width: 100% !important;
+		max-width: 100% !important;
+		height: 100vh !important;
+		height: 100dvh !important;
+		max-height: 100vh !important;
+		max-height: 100dvh !important;
+		margin: 0 !important;
+		border-radius: 0 !important;
+		border-left: 0 !important;
+		border-right: 0 !important;
+		padding-top: env(safe-area-inset-top);
+		animation: mobile-screen-in 0.2s ease-out;
+	}
+
+	.task-detail-actions {
+		position: sticky;
+		bottom: 0;
+		z-index: 8;
+		margin: 0.4rem -1.5rem -1.25rem;
+		padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
+		border-top: 1px solid var(--glass-border-soft);
+		background: rgba(255, 255, 255, 0.93);
+		backdrop-filter: blur(18px);
+		-webkit-backdrop-filter: blur(18px);
+	}
+
+	.dark .task-detail-actions {
+		background: rgba(11, 16, 32, 0.94);
+	}
+
+	.mobile-hide {
+		display: none !important;
+	}
+}
+
+@keyframes mobile-sheet-up {
+	from { transform: translateY(100%); }
+	to { transform: translateY(0); }
+}
+
+@keyframes mobile-fade-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+@keyframes mobile-screen-in {
+	from { opacity: 0; transform: translateY(10px); }
+	to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- Компактный календарь --- */
+.calendar-compact {
+	height: 100%;
+	max-width: none;
+	border-radius: 0;
+	padding: 0.5rem 0.45rem 0;
+	overflow: hidden;
+}
+
+.calendar-compact .fc {
+	font-size: 0.82rem;
+}
+
+.calendar-compact .fc .fc-toolbar {
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.calendar-compact .fc .fc-col-header-cell-cushion,
+.calendar-compact .fc .fc-daygrid-day-number {
+	padding: 0.25rem;
+}
+
+.calendar-compact .fc .fc-timegrid-slot {
+	height: 2.1rem;
+}
+
+@media (max-width: 900px) {
+	.fc .fc-toolbar-title {
+		font-size: 1rem !important;
+	}
+}
+
+/* --- Демо-страница /mobile-preview --- */
+.mobile-preview-note {
+	display: none;
+}
+
+@media (min-width: 700px) {
+	.mobile-preview {
+		width: min(420px, 100%);
+		height: min(880px, 100dvh);
+		min-height: 0;
+		max-height: min(880px, 100dvh);
+		margin: 1.25rem auto;
+		border-radius: 2rem;
+		border: 1px solid rgba(255, 255, 255, 0.5);
+		box-shadow: 0 40px 90px -30px rgba(15, 23, 42, 0.55);
+	}
+
+	.mobile-preview .mobile-tabbar {
+		position: absolute;
+		border-radius: 0 0 2rem 2rem;
+	}
+
+	.mobile-preview .mobile-fab {
+		position: absolute;
+	}
+
+	.mobile-preview .mobile-sheet-overlay {
+		position: absolute;
+		border-radius: 2rem;
+		overflow: hidden;
+	}
+
+	.mobile-preview .mobile-sheet {
+		border-radius: 1.6rem 1.6rem 0 0;
+	}
+}
+
+/* --- Офлайн-баннер и мелочи --- */
+.mobile-offline {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0.4rem 0.9rem;
+	background: #b45309;
+	color: #fff;
+	font-size: 0.7rem;
+	font-weight: 600;
+}
+
+.mobile-shell .glass-card,
+.mobile-shell .glass-panel {
+	-webkit-tap-highlight-color: transparent;
+}
+
+.mobile-shell input,
+.mobile-shell textarea,
+.mobile-shell select {
+	font-size: 16px; /* iOS не приближает страницу при фокусе */
+}
+
+.mobile-shell .modal-panel input,
+.mobile-shell .modal-panel textarea,
+.mobile-shell .modal-panel select {
+	font-size: 16px;
+}
+
+.mobile-shell [contenteditable="true"] {
+	font-size: 16px;
+}
+
+/* --- Подстраницы «Гант» и «Доска проекта» на телефоне --- */
+.mobile-subpage-bar {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	padding: 0.55rem 0.85rem 0.7rem;
+}
+
+.mobile-subpage-bar button {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	height: 2.35rem;
+	padding: 0 0.8rem;
+	border-radius: 0.85rem;
+	border: 1px solid var(--glass-border);
+	background: rgba(255, 255, 255, 0.65);
+	color: var(--ink-soft);
+	font-size: 0.78rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.dark .mobile-subpage-bar button {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.mobile-subpage-bar > span {
+	font-size: 0.9rem;
+	font-weight: 700;
+	color: var(--ink);
+}
+
+/* Календарь: события должны читаться на телефоне */
+.calendar-compact .fc .fc-timegrid-slot {
+	height: 2.85rem;
+}
+
+.calendar-compact .fc .fc-timegrid-event {
+	border-radius: 0.55rem;
+	padding: 0;
+}
+
+.calendar-compact .fc .fc-event-main {
+	padding: 0.2rem 0.35rem;
+	overflow: hidden;
+}
+
+.calendar-compact .fc .fc-event-title {
+	font-size: 0.67rem;
+	line-height: 1.2;
+}
+
+.calendar-compact .fc .fc-event-time {
+	font-size: 0.6rem;
+}
+
+.calendar-compact .fc .fc-timegrid-axis {
+	width: 2.6rem;
+}
+
+.calendar-compact .fc .fc-timegrid-slot-label-cushion {
+	font-size: 0.62rem;
+	padding: 0 0.2rem;
+}
+
+.calendar-compact .fc .fc-daygrid-event {
+	white-space: normal;
+}
+
+/* Панель форматирования TipTap: одна прокручиваемая строка на телефоне */
+.mobile-shell .tiptap-toolbar {
+	flex-wrap: nowrap;
+	overflow-x: auto;
+	scrollbar-width: none;
+	-webkit-overflow-scrolling: touch;
+}
+
+.mobile-shell .tiptap-toolbar::-webkit-scrollbar {
+	display: none;
+}
+
+.mobile-shell .tiptap-toolbar > * {
+	flex-shrink: 0;
+}
+
+.mobile-shell button,
+.mobile-shell a,
+.mobile-shell [role="button"] {
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.mobile-shell .mobile-column-scroll,
+.mobile-shell .mobile-sheet-scroll,
+.mobile-shell .modal-panel {
+	scrollbar-width: thin;
+}
+
+/* Компактнее нижний лист: важные действия помещаются без прокрутки */
+.mobile-sheet-item {
+	min-height: 2.95rem;
+	padding: 0.45rem 0.6rem;
+}
+
+.mobile-sheet-icon {
+	width: 2.25rem;
+	height: 2.25rem;
+}
+
+.mobile-sheet-group {
+	margin: 0.45rem 0.25rem 0.35rem;
+}
+
+.mobile-sheet-hint {
+	font-size: 0.62rem;
+}
+
+
+
+/* Мягкая новогодняя кнопка сохранения пожеланий */
+.santa-save-btn {
+  border-color: rgba(52, 211, 153, 0.55) !important;
+  background: linear-gradient(135deg, rgba(209, 250, 229, 0.95), rgba(167, 243, 208, 0.9)) !important;
+  color: #065f46 !important;
+  box-shadow: 0 3px 12px rgba(16, 185, 129, 0.14);
+}
+.santa-save-btn:hover {
+  background: linear-gradient(135deg, rgba(167, 243, 208, 1), rgba(110, 231, 183, 0.95)) !important;
+  color: #064e3b !important;
+}
+.dark .santa-save-btn {
+  border-color: rgba(52, 211, 153, 0.3) !important;
+  background: rgba(6, 78, 59, 0.5) !important;
+  color: #a7f3d0 !important;
+}
+
+/* В видеокомнате не показываем встроенные контролы браузера поверх видео. */
+.vks-video::-webkit-media-controls,
+.vks-video::-webkit-media-controls-enclosure,
+.vks-video::-webkit-media-controls-panel {
+  display: none !important;
+}
+
+
+.board-picker-panel {
+  background: #ffffff !important;
+  color: #0f172a;
+}
+.dark .board-picker-panel {
+  background: #0f172a !important;
+  color: #ffffff;
+}
+
+
+/* Новый режим шапки: проект и статистика над доской. */
+.board-context-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+}
+.board-context-row > .glass-btn {
+  justify-self: start;
+  margin-left: 1.5rem;
+}
+.board-context-row > .flex {
+  justify-self: center;
+}
+.board-context-hint {
+  justify-self: end;
+  max-width: 17rem;
+  white-space: normal;
+  text-align: right;
+  line-height: 1.35;
+}
+@media (max-width: 1100px) {
+  .board-context-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .board-context-hint {
+    display: none !important;
+  }
+}
+
+
+.project-context-bar > .glass-btn {
+  margin-left: 1.5rem;
+}
+
+/* --- Команда: вкладки и фильтры без горизонтальной прокрутки --- */
+@media (min-width: 901px) {
+	.team-tabs {
+		flex-wrap: wrap;
+		max-width: 100%;
+	}
+	.team-tabs .team-tab-btn {
+		flex: 0 0 auto;
+	}
+}
+
+@media (max-width: 900px) {
+	.team-tabs-bar {
+		padding-top: 0.75rem;
+	}
+
+	.team-tabs {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.25rem;
+		width: 100%;
+		padding: 0.25rem;
+	}
+
+	.team-tabs .team-tab-btn {
+		justify-content: center;
+		width: 100%;
+		min-height: 2.45rem;
+		padding: 0.4rem 0.35rem;
+		font-size: 0.7rem;
+		line-height: 1.15;
+		text-align: center;
+		white-space: normal;
+	}
+
+	.team-tabs .team-tab-btn svg {
+		width: 0.8rem;
+		height: 0.8rem;
+	}
+
+	.team-filters-bar {
+		padding-top: 0.75rem;
+	}
+
+	.team-filters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		width: 100%;
+		padding: 0.25rem;
+	}
+
+	.team-filters .team-filter-btn {
+		flex: 1 1 auto;
+		justify-content: center;
+		min-height: 2.1rem;
+		padding: 0.35rem 0.5rem;
+		font-size: 0.68rem;
+	}
+
+	.team-tabs + * {
+		min-width: 0;
+	}
+}
+
+
+/* Нижняя навигация не должна просвечивать контентом на стартовой */
+.mobile-tabbar {
+	background: rgba(255, 255, 255, 0.97);
+	box-shadow: 0 -10px 30px -24px rgba(15, 23, 42, 0.7);
+}
+
+.dark .mobile-tabbar {
+	background: rgba(8, 12, 26, 0.97);
+	box-shadow: 0 -10px 30px -24px #000;
 }

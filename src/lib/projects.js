@@ -1,6 +1,9 @@
 import { supabase } from '../supabaseClient';
 
+export const MAIN_PROJECT_ID = '0b6a96c0-6a4b-45fe-97f0-cdf044566c74';
+
 export const PROJECT_STORAGE_KEY = 'kanban:current-project';
+export const LAST_PROJECT_STORAGE_PREFIX = 'kanban:last-project:';
 
 export const WORKFLOW_PRESETS = [
   {
@@ -143,6 +146,21 @@ export async function createProject({
     if (settingsError) return { projectId: data, error: settingsError };
   }
   return { projectId: data, error: null };
+}
+
+export async function createProjectFull({
+  name,
+  description,
+  columns,
+  settings = {},
+}) {
+  const { data, error } = await supabase.rpc('create_project_full', {
+    p_name: name,
+    p_description: description || null,
+    p_columns: columns,
+    p_settings: settings,
+  });
+  return { projectId: data, error };
 }
 
 export async function updateProject(projectId, patch) {

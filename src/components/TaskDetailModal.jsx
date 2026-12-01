@@ -356,23 +356,56 @@ export default function TaskDetailModal({
   };
 
   const handleFileUpload = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setIsUploading(true);
-    const fileExt = file.name.split('.').pop();
-    const fileName = `${Date.now()}.${fileExt}`;
-    const { error } = await supabase.storage.from('task-files').upload(fileName, file);
-    if (error) {
-      setFormError(`Не удалось загрузить файл: ${error.message}`);
-      setIsUploading(false);
-      return;
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    await uploadFiles(files);
+  };
+
+  const uploadFiles = async (files) => {
+    if (!files?.length) return;
+    const allowed = files.filter((file) => file.size <= 25 * 1024 * 1024);
+    if (allowed.length !== files.length) {
+      setFormError('Файл больше 25 МБ не будет прикреплён.');
     }
-    const { data: urlData } = supabase.storage.from('task-files').getPublicUrl(fileName);
-    setField('files', [
-      ...editedTask.files,
-      { id: Date.now().toString(), name: file.name, url: urlData.publicUrl, type: file.type },
-    ]);
-    setIsUploading(false);
+    if (!allowed.length) return;
+    setIsUploading(true);
+    const uploaded = [];
+    try {
+      for (let index = 0; index < allowed.length; index += 1) {
+        const file = allowed[index];
+        const fileExt = file.name.split('.').pop() || 'bin';
+        const safeName = file.name.replace(/[^\w.\-() ]+/g, '_').slice(-80) || `file-${index}.${fileExt}`;
+        const fileName = `${Date.now()}-${index}-${safeName}`;
+        const { error } = await supabase.storage.from('task-files').upload(fileName, file);
+        if (error) {
+          setFormError(`Не удалось загрузить файл: ${error.message}`);
+          continue;
+        }
+        const { data: urlData } = supabase.storage.from('task-files').getPublicUrl(fileName);
+        uploaded.push({
+          id: `${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+          name: file.name || `Скриншот ${index + 1}.png`,
+          url: urlData.publicUrl,
+          type: file.type || 'application/octet-stream',
+        });
+      }
+      if (uploaded.length) {
+        setField('files', [...editedTask.files, ...uploaded]);
+      }
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handlePaste = async (event) => {
+    if (readOnly) return;
+    const files = Array.from(event.clipboardData?.items || [])
+      .filter((item) => item.kind === 'file')
+      .map((item) => item.getAsFile())
+      .filter(Boolean);
+    if (!files.length) return;
+    event.preventDefault();
+    await uploadFiles(files);
   };
 
   const handleCopyAll = async () => {
@@ -410,6 +443,7 @@ export default function TaskDetailModal({
         <div
           ref={panelRef}
           className="modal-panel glass-panel scrollbar-slim max-h-[94vh] w-full max-w-4xl overflow-y-auto rounded-3xl"
+          onPaste={handlePaste}
         >
           {/* Шапка */}
           <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-300/60 bg-white/80 px-6 py-4 backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/40">
@@ -554,6 +588,7 @@ export default function TaskDetailModal({
                   key={editedTask.id || 'new'}
                   ref={descriptionRef}
                   content={editedTask.description}
+                  userId={currentUserId}
                   onChange={(html) => setField('description', html)}
                 />
               </div>
@@ -634,41 +669,69 @@ export default function TaskDetailModal({
                 {editedTask.files.length > 0 && (
                   <ul className="mb-3 space-y-1.5">
                     {editedTask.files.map((file) => {
+                      const isImage = file.type?.startsWith('image/') || /\.(jpeg|jpg|gif|png|bmp|svg|webp)$/i.test(file.name || '');
                       const previewable =
-                        file.type?.startsWith('image/') ||
+                        isImage ||
                         file.type === 'application/pdf' ||
                         /\.(jpeg|jpg|gif|png|bmp|svg|pdf)$/i.test(file.name);
                       return (
                         <li
                           key={file.id}
-                          className="group flex items-center justify-between gap-2 rounded-xl border border-slate-300/60 bg-white/70 px-3 py-2 dark:border-white/10 dark:bg-white/5"
+                          className="group flex flex-col gap-2 rounded-xl border border-slate-300/60 bg-white/70 px-3 py-2 dark:border-white/10 dark:bg-white/5"
                         >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <FileText size={14} className="shrink-0 text-slate-400" />
-                            <span className="truncate text-xs text-slate-700 dark:text-slate-300">{file.name}</span>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-0.5">
-                            {previewable && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPreviewFile(file);
-                                  setIsPreviewOpen(true);
-                                }}
-                                className="rounded p-1 text-indigo-500 transition hover:bg-indigo-500/10"
-                                title="Просмотреть"
-                              >
-                                <Eye size={14} />
-                              </button>
-                            )}
+                          {isImage && (
                             <button
                               type="button"
-                              onClick={() => setField('files', editedTask.files.filter((item) => item.id !== file.id))}
-                              className="rounded p-1 text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-500"
-                              title="Удалить файл"
+                              onClick={() => {
+                                setPreviewFile(file);
+                                setIsPreviewOpen(true);
+                              }}
+                              className="block w-full overflow-hidden rounded-lg border border-slate-300/50 bg-slate-950/5 dark:border-white/10 dark:bg-black/20"
+                              title="Открыть изображение"
                             >
-                              <X size={14} />
+                              <img
+                                src={file.url}
+                                alt={file.name}
+                                className="max-h-64 w-full object-contain"
+                              />
                             </button>
+                          )}
+                          <div className="flex min-w-0 items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <FileText size={14} className="shrink-0 text-slate-400" />
+                              <a
+                                href={file.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="truncate text-xs text-slate-700 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-300"
+                                title="Открыть файл"
+                              >
+                                {file.name}
+                              </a>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              {previewable && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPreviewFile(file);
+                                    setIsPreviewOpen(true);
+                                  }}
+                                  className="rounded p-1 text-indigo-500 transition hover:bg-indigo-500/10"
+                                  title="Просмотреть"
+                                >
+                                  <Eye size={14} />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setField('files', editedTask.files.filter((item) => item.id !== file.id))}
+                                className="rounded p-1 text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-500"
+                                title="Удалить файл"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
                           </div>
                         </li>
                       );
@@ -680,6 +743,7 @@ export default function TaskDetailModal({
                   type="file"
                   id="task-file-upload"
                   className="hidden"
+                  multiple
                   onChange={handleFileUpload}
                   disabled={isUploading}
                 />
@@ -692,6 +756,9 @@ export default function TaskDetailModal({
                   {isUploading ? <Loader2 size={14} className="animate-spin" /> : <Paperclip size={14} />}
                   {isUploading ? 'Загрузка…' : 'Прикрепить файл'}
                 </label>
+                <p className="mt-1 text-[0.6rem] text-slate-400 dark:text-slate-500">
+                  Можно вставить скриншот или файл из буфера: Ctrl+V. Изображение откроется с зумом.
+                </p>
               </div>
             </div>
 
@@ -1441,7 +1508,7 @@ export default function TaskDetailModal({
                 </div>
               )}
 
-              <div className="space-y-2 pt-1">
+              <div className="task-detail-actions space-y-2 pt-1">
                 <button
                   type="button"
                   onClick={handleSave}

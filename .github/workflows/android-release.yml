@@ -1,0 +1,91 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'apk или aab'
+        required: true
+        default: apk
+        type: choice
+        options: [apk, aab]
+  push:
+    tags:
+      - 'mobile-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Сборка Android
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Зависимости
+        run: npm ci --legacy-peer-deps
+
+      - name: Web-сборка
+        run: npm run build:mobile
+
+      - name: Capacitor sync
+        run: npx cap sync android
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;36.0.0 platforms;android-35'
+
+      - name: Подпись
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::Keystore не задан — APK будет без release-подписи (только для теста)"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/kanban-release.keystore
+          cat > android/keystore.properties <<EOF
+          storeFile=kanban-release.keystore
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Gradle build
+        run: |
+          cd android
+          chmod +x gradlew
+          if [ "${{ github.event.inputs.build_type }}" = "aab" ]; then
+            ./gradlew bundleRelease
+          else
+            ./gradlew assembleRelease
+          fi
+
+      - name: Артефакты
+        uses: actions/upload-artifact@v4
+        with:
+          name: kanban-android
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: warn
+          retention-days: 30

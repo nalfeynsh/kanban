@@ -22,9 +22,12 @@ const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), 'dist');
 const UPSTREAM = (process.env.SUPABASE_UPSTREAM || 'https://theybeeteusxwxboczhe.supabase.co').replace(/\/+$/, '');
 const UPSTREAM_HOST = new URL(UPSTREAM).host;
 const PORT = Number(process.env.PORT) || 3000;
+const SELF_ORIGIN = `http://127.0.0.1:${PORT}`;
 const ANON_KEY =
   process.env.VITE_SUPABASE_ANON_KEY ||
   'sb_publishable_kKouck2JRHJt04F0cMHk8g_alzlnidd';
+const SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const PUBLIC_APP_URL = String(process.env.PUBLIC_APP_URL || 'https://kanban.layero.app').replace(/\/+$/, '');
 const LIVEKIT_URL = String(process.env.LIVEKIT_URL || '').trim().replace(/\/+$/, '');
 const LIVEKIT_API_KEY = String(process.env.LIVEKIT_API_KEY || '').trim();
 const LIVEKIT_API_SECRET = String(process.env.LIVEKIT_API_SECRET || '').trim();
@@ -311,8 +314,40 @@ function signLiveKitToken({ identity, name, room }) {
  * Проверяет access token Supabase и доступ к встрече через RLS.
  * Секреты LiveKit никогда не уходят в браузер.
  */
+async function fetchWithRetry(url, options = {}, attempts = 3, timeoutMs = 4000) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastError;
+}
+
+/**
+ * Токен встречи проверяется через собственный прокси приложения — он уже
+ * используется браузером и стабильно работает из локальной сети. Прямой
+ * запрос к Supabase остаётся запасным путём.
+ */
+async function fetchSupabase(path, options = {}) {
+  try {
+    return await fetchWithRetry(`${SELF_ORIGIN}${path}`, options, 2, 4000);
+  } catch {
+    return fetchWithRetry(`${UPSTREAM}${path}`, options, 2, 4000);
+  }
+}
+
 async function resolveMeetingAccess(userToken, roomToken) {
-  const userResponse = await fetch(`${UPSTREAM}/auth/v1/user`, {
+  const userResponse = await fetchSupabase('/auth/v1/user', {
     headers: { apikey: ANON_KEY, Authorization: `Bearer ${userToken}` },
   });
   if (!userResponse.ok) {
@@ -321,8 +356,8 @@ async function resolveMeetingAccess(userToken, roomToken) {
   const user = await userResponse.json().catch(() => null);
   if (!user?.id) return { status: 401, error: 'invalid_session' };
 
-  const meetingResponse = await fetch(
-    `${UPSTREAM}/rest/v1/meetings?room_token=eq.${encodeURIComponent(roomToken)}&select=id,room_token,title,status,organizer_id,host_id`,
+  const meetingResponse = await fetchSupabase(
+    `/rest/v1/meetings?room_token=eq.${encodeURIComponent(roomToken)}&select=id,room_token,title,status,organizer_id,host_id`,
     {
       headers: {
         apikey: ANON_KEY,
@@ -493,6 +528,105 @@ async function handleVkCall(req, res) {
   }
 }
 
+async function handleAdminPasswordReset(req, res) {
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'method_not_allowed' });
+    return;
+  }
+  if (!SERVICE_ROLE_KEY) {
+    sendJson(res, 503, {
+      error: 'service_key_missing',
+      message: 'Задайте SUPABASE_SERVICE_ROLE_KEY на сервере Layero.',
+    });
+    return;
+  }
+
+  const authorization = String(req.headers.authorization || '');
+  const userToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+  if (!userToken) {
+    sendJson(res, 401, { error: 'unauthorized' });
+    return;
+  }
+
+  try {
+    const userResponse = await fetchSupabase('/auth/v1/user', {
+      headers: { apikey: ANON_KEY, Authorization: `Bearer ${userToken}` },
+    });
+    const caller = await userResponse.json().catch(() => null);
+    if (!userResponse.ok || !caller?.id) {
+      sendJson(res, 401, { error: 'invalid_session' });
+      return;
+    }
+
+    const profileResponse = await fetchSupabase(
+      `/rest/v1/profiles?id=eq.${encodeURIComponent(caller.id)}&select=role`,
+      {
+        headers: {
+          apikey: ANON_KEY,
+          Authorization: `Bearer ${userToken}`,
+          Accept: 'application/json',
+        },
+      },
+    );
+    const profiles = await profileResponse.json().catch(() => []);
+    if (!profileResponse.ok || profiles?.[0]?.role !== 'admin') {
+      sendJson(res, 403, { error: 'admin_required', message: 'Сброс пароля доступен только администратору.' });
+      return;
+    }
+
+    const body = await readJsonBody(req);
+    const targetId = String(body?.user_id || '').trim();
+    if (!/^[0-9a-f-]{36}$/i.test(targetId)) {
+      sendJson(res, 400, { error: 'invalid_user' });
+      return;
+    }
+
+    const targetResponse = await fetchSupabase(`/auth/v1/admin/users/${encodeURIComponent(targetId)}`, {
+      headers: {
+        apikey: SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+        Accept: 'application/json',
+      },
+    });
+    const target = await targetResponse.json().catch(() => null);
+    if (!targetResponse.ok || !target?.email) {
+      sendJson(res, 404, { error: 'user_not_found', message: 'Пользователь не найден.' });
+      return;
+    }
+
+    const linkResponse = await fetchSupabase('/auth/v1/admin/generate_link', {
+      method: 'POST',
+      headers: {
+        apikey: SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        type: 'recovery',
+        email: target.email,
+        redirect_to: `${PUBLIC_APP_URL}/reset-password`,
+      }),
+    });
+    const linkPayload = await linkResponse.json().catch(() => null);
+    if (!linkResponse.ok || !linkPayload?.action_link) {
+      sendJson(res, 502, {
+        error: 'generate_link_failed',
+        message: linkPayload?.msg || linkPayload?.message || 'Не удалось создать ссылку сброса.',
+      });
+      return;
+    }
+
+    sendJson(res, 200, {
+      link: linkPayload.action_link,
+      email: target.email,
+      expires_at: linkPayload.expires_at || null,
+    });
+  } catch (error) {
+    console.error(`[admin-password-reset] ${error?.message || error}`);
+    sendJson(res, 502, { error: 'reset_failed' });
+  }
+}
+
 async function handleLiveKitToken(req, res) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'method_not_allowed' });
@@ -649,7 +783,7 @@ async function handleSpellcheck(req, res) {
       length: match.length,
       message: match.message || match.shortMessage || 'Возможная ошибка',
       shortMessage: match.shortMessage || '',
-      replacements: (match.replacements || []).slice(0, 8).map((item) => item.value),
+      replacements: [...new Set((match.replacements || []).map((item) => String(item.value || '').trim()).filter(Boolean))].slice(0, 30),
       ruleId: match.rule?.id || '',
       issueType: match.rule?.issueType || '',
     }));
@@ -957,6 +1091,11 @@ const server = http.createServer((req, res) => {
 
   if (urlPath === '/api/vks/status') {
     handleVksStatus(req, res);
+    return;
+  }
+
+  if (urlPath === '/api/admin/password-reset') {
+    handleAdminPasswordReset(req, res);
     return;
   }
 

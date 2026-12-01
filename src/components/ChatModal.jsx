@@ -46,6 +46,22 @@ export default function ChatModal({
   const [myRestriction, setMyRestriction] = useState(null);
 
   const profilesById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
+  const activeMemberIds = useMemo(
+    () => new Set(members.filter((member) => !member.deleted_at && member.is_active !== false).map((member) => member.id)),
+    [members],
+  );
+  const visibleDialogs = useMemo(
+    () => dialogs.filter((dialog) => dialog.is_team || activeMemberIds.has(dialog.peer_id)),
+    [dialogs, activeMemberIds],
+  );
+  const visibleCandidates = useMemo(
+    () => candidates.filter((member) => activeMemberIds.has(member.id)),
+    [candidates, activeMemberIds],
+  );
+  const visibleMessages = useMemo(
+    () => messages.filter((message) => message.author_id === currentUserId || activeMemberIds.has(message.author_id)),
+    [messages, activeMemberIds, currentUserId],
+  );
 
   const selectDialog = useCallback(async (conversationId) => {
     setActiveId(conversationId);
@@ -90,7 +106,7 @@ export default function ChatModal({
         return;
       }
 
-      setDialogs(list);
+      setDialogs(list.filter((dialog) => dialog.is_team || activeMemberIds.has(dialog.peer_id)));
       setLoadingDialogs(false);
 
       if (peerId) {
@@ -109,15 +125,17 @@ export default function ChatModal({
         return;
       }
 
-      // Без указанного сотрудника открываем общий чат команды
+      // На телефоне сначала показываем список диалогов и контактов,
+      // чтобы можно было выбрать личный чат, а не только общий.
+      const narrow = window.matchMedia?.('(max-width: 900px)').matches;
       const team = list.find((dialog) => dialog.is_team);
-      if (team) await selectDialog(team.conversation_id);
+      if (team && !narrow) await selectDialog(team.conversation_id);
     })();
 
     return () => {
       alive = false;
     };
-  }, [peerId, initialConversationId, selectDialog]);
+  }, [peerId, initialConversationId, selectDialog, activeMemberIds]);
 
   // Список собеседников: только зарегистрированные пользователи (RPC 006)
   useEffect(() => {
@@ -129,9 +147,9 @@ export default function ChatModal({
 
       if (loadError) {
         // Миграция 006 не применена — показываем профили из команды
-        setCandidates(members.filter((member) => member.is_active !== false));
+        setCandidates(members.filter((member) => !member.deleted_at && member.is_active !== false));
       } else {
-        setCandidates(list);
+        setCandidates(list.filter((member) => activeMemberIds.has(member.id)));
       }
       setLoadingCandidates(false);
     })();
@@ -139,7 +157,7 @@ export default function ChatModal({
     return () => {
       alive = false;
     };
-  }, [members]);
+  }, [members, activeMemberIds]);
 
   // Realtime-подписка на активный диалог
   useEffect(() => {
@@ -178,14 +196,20 @@ export default function ChatModal({
   const handleChatCleared = async () => {
     if (activeId) await selectDialog(activeId);
     const { dialogs: list } = await fetchDialogs();
-    if (list.length > 0) setDialogs(list);
+    setDialogs(list.filter((dialog) => dialog.is_team || activeMemberIds.has(dialog.peer_id)));
   };
 
   // Сумма непрочитанных для бейджа в шапке
   useEffect(() => {
-    const total = dialogs.reduce((sum, dialog) => sum + (Number(dialog.unread) || 0), 0);
+    const total = visibleDialogs.reduce((sum, dialog) => sum + (Number(dialog.unread) || 0), 0);
     onUnreadChange?.(total);
-  }, [dialogs, onUnreadChange]);
+  }, [visibleDialogs, onUnreadChange]);
+
+  /** На телефоне — вернуться от переписки к списку диалогов и контактов. */
+  const handleBackToDialogs = useCallback(() => {
+    setActiveId(null);
+    onActiveChange?.(null);
+  }, [onActiveChange]);
 
   if (!isOpen) return null;
 
@@ -363,14 +387,15 @@ export default function ChatModal({
   return (
     <>
       <ChatView
-        dialogs={dialogs}
+        dialogs={visibleDialogs}
         activeId={activeId}
-        messages={messages}
-        candidates={candidates}
+        messages={visibleMessages}
+        candidates={visibleCandidates}
         profilesById={profilesById}
         currentUserId={currentUserId}
         currentUserRole={currentUserRole}
         myRestriction={myRestriction}
+        teamMemberCount={activeMemberIds.size}
         loadingDialogs={loadingDialogs}
         loadingMessages={loadingMessages}
         loadingCandidates={loadingCandidates}
@@ -386,6 +411,7 @@ export default function ChatModal({
         onDeleteMessage={handleDeleteMessage}
         onForwardMessage={handleForwardMessage}
         onClose={onClose}
+        onBack={handleBackToDialogs}
         onOpenProfile={handleOpenProfile}
         onOpenTask={onOpenTask}
         onStartDialog={handleStartDialog}

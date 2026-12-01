@@ -5,7 +5,18 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores([
+    'dist',
+    'dist-native',
+    'native-android/**',
+    'artifacts',
+    'android/**/build/**',
+    'android/app/src/main/assets/public/**',
+    'android/capacitor-cordova-android-plugins/**',
+    'ios/App/App/public/**',
+    'ios/App/Pods/**',
+    'ios/App/build/**',
+  ]),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

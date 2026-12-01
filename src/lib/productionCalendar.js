@@ -1,3 +1,4 @@
+﻿import { apiUrl } from './appConfig';
 const DEFAULT_WORKDAYS = [1, 2, 3, 4, 5];
 
 export function normalizeCalendar(calendar) {
@@ -61,8 +62,9 @@ export async function fetchRfCalendar(year) {
     }
     return { year: value, workdays: DEFAULT_WORKDAYS, holidays, shortDays, source: 'isdayoff.ru' };
   }
-  const response = await fetch(`/api/calendar/rf?year=${value}`);
+  const response = await fetch(apiUrl(`/api/calendar/rf?year=${value}`));
   if (!response.ok) throw new Error('Не удалось загрузить производственный календарь');
   const data = await response.json();
   return { ...data, shortDays: data.shortDays || data.short_days || {} };
 }
+

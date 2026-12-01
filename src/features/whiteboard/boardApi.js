@@ -12,9 +12,9 @@ export async function fetchBoardData(boardId) {
     supabase.from('board_votes').select('*').eq('board_id', boardId),
   ]);
   return {
-    objects: objects.data ?? [],
-    comments: comments.data ?? [],
-    votes: votes.data ?? [],
+    objects: (objects.data ?? []).filter(Boolean),
+    comments: (comments.data ?? []).filter(Boolean),
+    votes: (votes.data ?? []).filter(Boolean),
     error: objects.error || comments.error || votes.error || null,
   };
 }

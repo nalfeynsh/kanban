@@ -22,7 +22,12 @@ import {
   SpellCheck2,
   X,
 } from 'lucide-react';
-import { checkSpelling } from '../lib/spellcheck';
+import {
+  checkSpelling,
+  normalizeSpellWord,
+  readSpellDictionary,
+  writeSpellDictionary,
+} from '../lib/spellcheck';
 
 const SPELLCHECK_KEY = new PluginKey('spellcheck-decorations');
 
@@ -59,10 +64,97 @@ function buildDecorations(doc, matches, chars) {
     .filter(Boolean);
 }
 
-export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
+
+function safeEditorView(editor) {
+  try {
+    return editor?.view || null;
+  } catch {
+    return null;
+  }
+}
+
+const AUTOCAP_KEY = new PluginKey('auto-capitalize');
+
+function buildAutocapPlugin() {
+  const sentencePunctuation = /[.!?…]/;
+  const letterPattern = /[A-Za-zА-Яа-яЁё]/;
+  const openingPunctuation = /[«"„'([{]/;
+
+  return new Plugin({
+    key: AUTOCAP_KEY,
+    appendTransaction(transactions, _oldState, newState) {
+      if (!transactions.some((transaction) => transaction.docChanged)) return null;
+
+      const replacements = [];
+      newState.doc.descendants((node, pos) => {
+        if (!node.isTextblock) return;
+        let sentenceStart = true;
+        let afterSentencePunctuation = false;
+
+        node.descendants((child, childPos) => {
+          if (child.type.name === 'hardBreak') {
+            sentenceStart = true;
+            afterSentencePunctuation = false;
+            return;
+          }
+          if (!child.isText) return;
+          const start = pos + 1 + childPos;
+          const text = child.text || '';
+
+          for (let index = 0; index < text.length; index += 1) {
+            const char = text[index];
+
+            if (sentenceStart) {
+              if (letterPattern.test(char)) {
+                const upper = char.toLocaleUpperCase('ru-RU');
+                if (upper !== char) {
+                  replacements.push({ from: start + index, marks: child.marks });
+                }
+                sentenceStart = false;
+                afterSentencePunctuation = false;
+                continue;
+              }
+              if (/\s/.test(char) || openingPunctuation.test(char)) continue;
+              sentenceStart = false;
+              continue;
+            }
+
+            if (afterSentencePunctuation) {
+              if (/\s/.test(char)) {
+                sentenceStart = true;
+                afterSentencePunctuation = false;
+                continue;
+              }
+              afterSentencePunctuation = false;
+            }
+
+            if (sentencePunctuation.test(char)) afterSentencePunctuation = true;
+          }
+        });
+      });
+
+      if (replacements.length === 0) return null;
+      let tr = newState.tr;
+      for (const replacement of replacements) {
+        tr = tr.replaceWith(
+          replacement.from,
+          replacement.from + 1,
+          newState.schema.text(
+            newState.doc.textBetween(replacement.from, replacement.from + 1).toLocaleUpperCase('ru-RU'),
+            replacement.marks,
+          ),
+        );
+      }
+      return tr;
+    },
+  });
+}
+export default forwardRef(function TipTapEditor({ content, onChange, userId }, ref) {
   const [issues, setIssues] = useState([]);
   const [checking, setChecking] = useState(false);
   const [menu, setMenu] = useState(null);
+  const [dictionaryWords, setDictionaryWords] = useState(() => readSpellDictionary(userId));
+  const [dictionaryOpen, setDictionaryOpen] = useState(false);
   const issuesRef = useRef([]);
   const checkTimerRef = useRef(null);
   const mountedRef = useRef(true);
@@ -89,17 +181,25 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
 
   const runCheck = useCallback(async () => {
     if (!editor || editor.isDestroyed) return;
+    const initialView = safeEditorView(editor);
+    if (!initialView) return;
     const { text, chars } = buildPlainText(editor.state.doc);
     if (text.trim().length < 3) {
       issuesRef.current = [];
       setIssues([]);
-      editor.view.dispatch(editor.state.tr.setMeta(SPELLCHECK_KEY, { decorations: [] }));
+      initialView.dispatch(editor.state.tr.setMeta(SPELLCHECK_KEY, { decorations: [] }));
       return;
     }
     setChecking(true);
     try {
-      const matches = await checkSpelling(text);
+      const dictionary = new Set(readSpellDictionary(userId));
+      const matches = (await checkSpelling(text)).filter((match) => {
+        const word = normalizeSpellWord(text.slice(match.offset, match.offset + match.length));
+        return !word || !dictionary.has(word);
+      });
       if (!mountedRef.current || editor.isDestroyed) return;
+      const view = safeEditorView(editor);
+      if (!view) return;
       const current = buildPlainText(editor.state.doc).text;
       if (current !== text) return;
       const normalized = matches.map((match) => {
@@ -107,6 +207,7 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
         const end = chars[match.offset + Math.max(0, match.length - 1)];
         return {
           ...match,
+          word: normalizeSpellWord(text.slice(match.offset, match.offset + match.length)),
           from: start?.pos ?? null,
           to: end?.pos != null ? end.pos + 1 : null,
         };
@@ -114,13 +215,13 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
       issuesRef.current = normalized;
       setIssues(normalized);
       const decorations = buildDecorations(editor.state.doc, matches, chars);
-      editor.view.dispatch(editor.state.tr.setMeta(SPELLCHECK_KEY, { decorations }));
+      view.dispatch(editor.state.tr.setMeta(SPELLCHECK_KEY, { decorations }));
     } catch {
       // Проверка не должна мешать редактированию.
     } finally {
       if (mountedRef.current) setChecking(false);
     }
-  }, [editor]);
+  }, [editor, userId]);
 
   useEffect(() => {
     if (!editor) return undefined;
@@ -142,6 +243,7 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
       },
     });
     editor.registerPlugin(plugin);
+    editor.registerPlugin(buildAutocapPlugin());
     const onUpdate = ({ transaction }) => {
       if (transaction?.getMeta(SPELLCHECK_KEY)) return;
       setMenu(null);
@@ -155,6 +257,7 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
       clearTimeout(checkTimerRef.current);
       editor.off('update', onUpdate);
       editor.unregisterPlugin(SPELLCHECK_KEY);
+      editor.unregisterPlugin(AUTOCAP_KEY);
     };
   }, [editor, runCheck]);
 
@@ -167,9 +270,11 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
 
   useEffect(() => {
     if (!editor) return undefined;
-    const dom = editor.view.dom;
+    const view = safeEditorView(editor);
+    if (!view) return undefined;
+    const dom = view.dom;
     const handleContextMenu = (event) => {
-      const info = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
+      const info = view.posAtCoords({ left: event.clientX, top: event.clientY });
       if (!info) return;
       const issue = issuesRef.current.find((item) => info.pos >= item.from && info.pos <= item.to);
       if (!issue) {
@@ -181,11 +286,21 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
       setMenu({ x: event.clientX, y: event.clientY, issue });
     };
     const close = () => setMenu(null);
+    const handleIssueClick = (event) => {
+      const info = view.posAtCoords({ left: event.clientX, top: event.clientY });
+      if (!info) return;
+      const issue = issuesRef.current.find((item) => info.pos >= item.from && info.pos <= item.to);
+      if (!issue) return;
+      event.stopPropagation();
+      setMenu({ x: event.clientX, y: event.clientY, issue });
+    };
     dom.addEventListener('contextmenu', handleContextMenu);
+    dom.addEventListener('click', handleIssueClick);
     window.addEventListener('click', close);
     window.addEventListener('scroll', close, true);
     return () => {
       dom.removeEventListener('contextmenu', handleContextMenu);
+      dom.removeEventListener('click', handleIssueClick);
       window.removeEventListener('click', close);
       window.removeEventListener('scroll', close, true);
     };
@@ -196,6 +311,32 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
     editor.chain().focus().insertContentAt({ from: menu.issue.from, to: menu.issue.to }, value).run();
     setMenu(null);
     setIssues([]);
+  };
+
+  const insertPunctuation = (value) => {
+    if (!editor || !menu?.issue) return;
+    editor.chain().focus().insertContentAt(menu.issue.to, value).run();
+    setMenu(null);
+    setIssues([]);
+  };
+
+  const addToDictionary = (word) => {
+    const normalized = normalizeSpellWord(word);
+    if (!normalized || /\s/.test(normalized)) return;
+    const next = writeSpellDictionary(userId, [...dictionaryWords, normalized]);
+    setDictionaryWords(next);
+    setMenu(null);
+    setIssues([]);
+    void runCheck();
+  };
+
+  const removeFromDictionary = (word) => {
+    const next = writeSpellDictionary(
+      userId,
+      dictionaryWords.filter((item) => item !== word),
+    );
+    setDictionaryWords(next);
+    void runCheck();
   };
 
   useEffect(() => {
@@ -211,7 +352,9 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
         if (!editor) return;
         // editor.commands.focus() в некоторых сборках не ставит фокус на DOM —
         // фокусируем contenteditable напрямую и ставим курсор в конец.
-        editor.view.dom.focus();
+        const view = safeEditorView(editor);
+        if (!view) return;
+        view.dom.focus();
         const end = editor.state.doc.content.size;
         editor.commands.setTextSelection(end);
       },
@@ -220,6 +363,13 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
   );
 
   if (!editor) return null;
+
+  const menuReplacements = (menu?.issue?.replacements || [])
+    .map((value) => String(value || '').trim())
+    .filter(Boolean);
+  const menuWide = menuReplacements.length > 8;
+  const menuHeightEstimate = 210 + Math.ceil(menuReplacements.length / (menuWide ? 2 : 1)) * 32;
+  const menuPlaceAbove = Boolean(menu) && menu.y + menuHeightEstimate > window.innerHeight - 8;
 
   const btnClass = (isActive) =>
     `rounded-lg p-1.5 transition-colors ${
@@ -232,7 +382,7 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
 
   return (
     <div className="flex flex-col">
-      <div className="flex flex-wrap items-center gap-0.5 border-b border-slate-300/60 bg-white/70 px-2 py-1.5 backdrop-blur dark:border-white/10 dark:bg-white/5">
+      <div className="tiptap-toolbar flex flex-wrap items-center gap-0.5 border-b border-slate-300/60 bg-white/70 px-2 py-1.5 backdrop-blur dark:border-white/10 dark:bg-white/5">
         <button type="button" onClick={() => editor.chain().focus().toggleBold().run()} className={btnClass(editor.isActive('bold'))} title="Жирный">
           <Bold size={15} />
         </button>
@@ -297,21 +447,74 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
           </>
         ) : issues.length > 0 ? (
           <>
-            <SpellCheck2 size={10} /> Найдено замечаний: {issues.length}. Правый клик по подчёркнутому слову.
+            <SpellCheck2 size={10} /> Найдено замечаний: {issues.length}. Кликните по подчёркнутому слову для замены.
           </>
         ) : (
           <>
             <SpellCheck2 size={10} /> Орфография проверяется автоматически
           </>
         )}
+        <button
+          type="button"
+          onClick={() => setDictionaryOpen((value) => !value)}
+          className="ml-auto rounded-md px-1.5 py-0.5 text-[0.58rem] font-semibold text-slate-500 transition hover:bg-white/70 hover:text-indigo-600 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-indigo-300"
+          title="Словарь слов, которые проверка не считает ошибками"
+        >
+          Словарь ({dictionaryWords.length})
+        </button>
       </div>
+
+      {dictionaryOpen && (
+        <div className="mt-1 rounded-xl border border-slate-300/60 bg-white/75 p-2 shadow-sm dark:border-white/10 dark:bg-white/5">
+          <div className="mb-1.5 flex items-center justify-between">
+            <p className="text-[0.6rem] font-semibold tracking-[0.08em] text-slate-500 uppercase dark:text-slate-400">
+              Мой словарь
+            </p>
+            {dictionaryWords.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = writeSpellDictionary(userId, []);
+                  setDictionaryWords(next);
+                  void runCheck();
+                }}
+                className="text-[0.58rem] text-slate-400 hover:text-rose-500"
+              >
+                Очистить
+              </button>
+            )}
+          </div>
+          {dictionaryWords.length === 0 ? (
+            <p className="text-[0.62rem] text-slate-500 dark:text-slate-400">
+              Добавляйте слова из карточки проверки — они сохранятся только у вас.
+            </p>
+          ) : (
+            <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
+              {dictionaryWords.map((word) => (
+                <button
+                  key={word}
+                  type="button"
+                  onClick={() => removeFromDictionary(word)}
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-300/70 bg-white/60 px-2 py-0.5 text-[0.62rem] text-slate-700 hover:border-rose-300 hover:text-rose-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                  title="Убрать из словаря"
+                >
+                  {word} <X size={9} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {menu && createPortal(
         <div
-          className="glass-panel fixed z-[100] w-72 overflow-hidden rounded-2xl p-1.5 shadow-2xl"
+          className="glass-panel fixed z-[100] rounded-2xl p-1.5 shadow-2xl"
           style={{
-            left: Math.max(8, Math.min(menu.x, window.innerWidth - 300)),
-            top: Math.max(8, Math.min(menu.y, window.innerHeight - 260)),
+            left: Math.max(8, Math.min(menu.x, window.innerWidth - (menuWide ? 544 : 352))),
+            width: menuWide ? 'min(34rem, calc(100vw - 1rem))' : 'min(22rem, calc(100vw - 1rem))',
+            ...(menuPlaceAbove
+              ? { bottom: Math.max(8, window.innerHeight - menu.y + 8) }
+              : { top: Math.max(8, menu.y) }),
           }}
           onMouseDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
@@ -330,23 +533,63 @@ export default forwardRef(function TipTapEditor({ content, onChange }, ref) {
               <X size={13} />
             </button>
           </div>
-          <div className="border-t border-slate-300/50 pt-1 dark:border-white/10">
-            {menu.issue.replacements?.length > 0 ? (
-              menu.issue.replacements.map((value) => (
+          <div className="border-t border-slate-300/50 pt-1.5 dark:border-white/10">
+            <div className="flex items-center justify-between px-2 pb-1">
+              <span className="text-[0.58rem] font-semibold tracking-[0.08em] text-slate-400 uppercase">
+                Варианты замены
+              </span>
+              {menuReplacements.length > 0 && (
+                <span className="text-[0.58rem] text-slate-400">{menuReplacements.length}</span>
+              )}
+            </div>
+            {menuReplacements.length > 0 ? (
+              <div className={menuWide ? 'grid grid-cols-2 gap-1' : ''}>
+                {menuReplacements.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => applyReplacement(value)}
+                    className="flex min-w-0 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[0.72rem] font-medium text-slate-700 transition hover:bg-white/70 dark:text-slate-100 dark:hover:bg-white/10"
+                  >
+                    <span className="text-emerald-500">→</span>
+                    <span className="min-w-0 break-words">{value}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="px-2.5 py-1.5 text-[0.62rem] text-slate-500 dark:text-slate-400">
+                Готовых вариантов нет — можно вставить знак ниже или исправить вручную.
+              </p>
+            )}
+          </div>
+          {menu.issue.word && !/\s/.test(menu.issue.word) && !dictionaryWords.includes(menu.issue.word) && (
+            <div className="border-t border-slate-300/50 px-1.5 py-1.5 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => addToDictionary(menu.issue.word)}
+                className="w-full rounded-lg bg-indigo-500/10 px-2.5 py-2 text-left text-[0.68rem] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-200"
+              >
+                ＋ Добавить «{menu.issue.word}» в словарь
+              </button>
+            </div>
+          )}
+          <div className="border-t border-slate-300/50 px-2 py-1.5 dark:border-white/10">
+            <p className="mb-1 text-[0.58rem] font-semibold tracking-[0.08em] text-slate-400 uppercase">
+              Вставить знак
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {[', ', '; ', ': ', ' — '].map((value) => (
                 <button
                   key={value}
                   type="button"
-                  onClick={() => applyReplacement(value)}
-                  className="block w-full rounded-lg px-2.5 py-1.5 text-left text-[0.7rem] text-slate-700 transition hover:bg-white/70 dark:text-slate-200 dark:hover:bg-white/10"
+                  onClick={() => insertPunctuation(value)}
+                  className="rounded-md border border-slate-300/70 px-2 py-1 font-mono text-[0.68rem] text-slate-700 transition hover:bg-white/70 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
+                  title={`Вставить «${value.trim()}»`}
                 >
-                  {value}
+                  {value.trim()}
                 </button>
-              ))
-            ) : (
-              <p className="px-2.5 py-1.5 text-[0.62rem] text-slate-500 dark:text-slate-400">
-                Вариантов замены нет — проверьте формулировку вручную.
-              </p>
-            )}
+              ))}
+            </div>
           </div>
         </div>,
         document.body,

@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarPlus, Check, Copy, ExternalLink, RefreshCw, ShieldAlert, X } from 'lucide-react';
+import { appUrl } from '../lib/appConfig';
 
 export default function CalendarFeedModal({ token, onClose }) {
   const [copied, setCopied] = useState(false);
-  const feedUrl = `${window.location.origin}/calendar/${token}.ics`;
+  const feedUrl = `${appUrl(`/calendar/${token}.ics`)}`;
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -132,3 +133,4 @@ export default function CalendarFeedModal({ token, onClose }) {
     document.body,
   );
 }
+

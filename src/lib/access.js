@@ -40,12 +40,16 @@ export function filterVisibleTasks(tasks, userId) {
  * all      — командные + свои личные
  * team     — только командные
  * personal — только свои личные
+ * mine — задачи, где я исполнитель (или созданная мной без исполнителя)
  */
 export function matchesMode(task, mode, userId) {
   if (!task) return false;
   if (!canSeeTask(task, userId)) return false;
   if (mode === 'personal') return isPersonal(task) && isOwner(task, userId);
   if (mode === 'team') return !isPersonal(task);
+  if (mode === 'mine') {
+    return task.assignee_id === userId || (!task.assignee_id && task.created_by === userId);
+  }
   return true;
 }
 

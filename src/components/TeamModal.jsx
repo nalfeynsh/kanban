@@ -6,6 +6,7 @@ import { telegramUrl } from '../lib/telegram';
 import AccessModal from './AccessModal';
 import IntegrationsPanel from './IntegrationsPanel';
 import AnalyticsPanel from './AnalyticsPanel';
+import PollsModal from './PollsModal';
 import FeatureFlagsPanel from './FeatureFlagsPanel';
 import PersonalFeaturesPanel from './PersonalFeaturesPanel';
 import Avatar from './Avatar';
@@ -31,6 +32,7 @@ export default function TeamModal({
   projects = [],
   currentProjectId = null,
   features = {},
+  featureAvailability = {},
   personalFeatures = {},
   onPersonalFeatureChange,
   onFeatureChange,
@@ -44,7 +46,8 @@ export default function TeamModal({
     features.analytics !== false;
 
   const matchesRole = (member) => {
-    if (member.deleted_at) return roleFilter === 'deleted';
+    const hidden = Boolean(member.deleted_at) || member.is_active === false;
+    if (hidden) return roleFilter === 'deleted';
     if (roleFilter === 'deleted') return false;
     if (roleFilter === 'admin') return member.role === 'admin';
     if (roleFilter === 'lead') return member.role === 'manager' || member.role === 'deputy';
@@ -85,8 +88,9 @@ export default function TeamModal({
 
   if (!isOpen) return null;
 
-  const activeCount = members.filter((member) => !member.deleted_at && member.is_active !== false).length;
-  const deletedCount = members.filter((member) => member.deleted_at).length;
+  const activeMembers = members.filter((member) => !member.deleted_at && member.is_active !== false);
+  const activeCount = activeMembers.length;
+  const deletedCount = members.filter((member) => member.deleted_at || member.is_active === false).length;
 
   return createPortal(
     <div
@@ -95,8 +99,8 @@ export default function TeamModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className={`modal-panel glass-panel flex max-h-[88vh] w-full flex-col overflow-hidden rounded-3xl ${tab === 'analytics' ? 'max-w-6xl' : 'max-w-3xl'}`}>
-        <div className="flex items-start justify-between gap-4 border-b border-slate-300/50 px-6 py-4 dark:border-white/10">
+      <div className={`modal-panel glass-panel flex max-h-[88vh] w-full flex-col overflow-hidden rounded-3xl ${tab === 'analytics' ? 'max-w-6xl' : 'max-w-5xl'}`}>
+        <div className="flex items-start justify-between gap-4 border-b border-slate-300/50 px-4 py-4 sm:px-6 dark:border-white/10">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
               <Users size={20} className="text-indigo-500 dark:text-indigo-300" />
@@ -109,6 +113,8 @@ export default function TeamModal({
                   ? 'API-токены и обмен задачами с внешними системами'
                   : tab === 'analytics'
                     ? 'Сроки, статусы и нагрузка по сотрудникам за период'
+                  : tab === 'polls'
+                    ? 'Опросы и голосования команды'
                     : `${activeCount} из ${members.length} активны${deletedCount ? ` · ${deletedCount} удалено` : ''} · нажмите на сотрудника, чтобы открыть профиль`}
             </p>
           </div>
@@ -122,11 +128,11 @@ export default function TeamModal({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 px-6 pt-4">
-          <div className="glass-segment">
+        <div className="team-tabs-bar flex flex-wrap items-center gap-2 px-4 pt-4 sm:px-6">
+          <div className="glass-segment team-tabs">
             <button
               type="button"
-              className="glass-segment-btn"
+              className="glass-segment-btn team-tab-btn"
               data-active={tab === 'members'}
               onClick={() => setTab('members')}
             >
@@ -136,7 +142,7 @@ export default function TeamModal({
             {canAnalytics && (
               <button
                 type="button"
-                className="glass-segment-btn"
+                className="glass-segment-btn team-tab-btn"
                 data-active={tab === 'analytics'}
                 onClick={() => setTab('analytics')}
               >
@@ -144,9 +150,20 @@ export default function TeamModal({
                 Аналитика
               </button>
             )}
+            {features.polls !== false && (
+              <button
+                type="button"
+                className="glass-segment-btn team-tab-btn"
+                data-active={tab === 'polls'}
+                onClick={() => setTab('polls')}
+              >
+                <BarChart3 size={14} />
+                Опросы
+              </button>
+            )}
             <button
               type="button"
-              className="glass-segment-btn"
+              className="glass-segment-btn team-tab-btn"
               data-active={tab === 'access'}
               onClick={() => setTab('access')}
             >
@@ -155,7 +172,7 @@ export default function TeamModal({
             </button>
             <button
               type="button"
-              className="glass-segment-btn"
+              className="glass-segment-btn team-tab-btn"
               data-active={tab === 'my-features'}
               onClick={() => setTab('my-features')}
             >
@@ -165,7 +182,7 @@ export default function TeamModal({
             {currentRole === 'admin' && (
               <button
                 type="button"
-                className="glass-segment-btn"
+                className="glass-segment-btn team-tab-btn"
                 data-active={tab === 'features'}
                 onClick={() => setTab('features')}
               >
@@ -176,7 +193,7 @@ export default function TeamModal({
             {currentRole === 'admin' && (
               <button
                 type="button"
-                className="glass-segment-btn"
+                className="glass-segment-btn team-tab-btn"
                 data-active={tab === 'integrations'}
                 onClick={() => setTab('integrations')}
               >
@@ -189,7 +206,7 @@ export default function TeamModal({
 
         {tab === 'members' && (
           <>
-        <div className="flex flex-wrap items-center gap-2 px-6 pt-4">
+        <div className="team-filters-bar flex flex-wrap items-center gap-2 px-4 pt-4 sm:px-6">
           <div className="relative min-w-[180px] flex-1">
             <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
             <input
@@ -201,12 +218,12 @@ export default function TeamModal({
             />
           </div>
 
-          <div className="glass-segment">
+          <div className="glass-segment team-filters">
             {roleFilterOptions.map((item) => (
               <button
                 key={item.key}
                 type="button"
-                className="glass-segment-btn !px-2 !text-[0.7rem]"
+                className="glass-segment-btn team-filter-btn !px-2 !text-[0.7rem]"
                 data-active={roleFilter === item.key}
                 onClick={() => setRoleFilter(item.key)}
               >
@@ -216,21 +233,21 @@ export default function TeamModal({
           </div>
         </div>
 
-        <div className="scrollbar-slim flex-1 overflow-y-auto px-6 py-4">
+        <div className="scrollbar-slim flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           {filtered.length === 0 ? (
             <div className="py-14 text-center text-sm text-slate-500 dark:text-slate-400">
               <Users size={28} className="mx-auto mb-2 opacity-40" />
               Сотрудники не найдены
             </div>
           ) : (
-            <ul className="grid gap-2.5 sm:grid-cols-2">
+            <ul className="grid min-w-0 gap-2.5 sm:grid-cols-2">
               {filtered.map((member) => {
                 const isSelf = member.id === currentUserId;
                 const tg = telegramUrl(member.telegram);
                 const tasksCount = taskCountByUser?.get(member.id) ?? 0;
 
                 return (
-                  <li key={member.id} className="relative">
+                  <li key={member.id} className="relative min-w-0">
                     <div
                       role="button"
                       tabIndex={0}
@@ -241,7 +258,7 @@ export default function TeamModal({
                           onSelectMember(member);
                         }
                       }}
-                      className="glass-card group flex h-full cursor-pointer items-center gap-3 rounded-2xl p-3 pr-20"
+                      className="glass-card group flex h-full min-w-0 cursor-pointer items-center gap-3 rounded-2xl p-3 pr-20"
                     >
                       <Avatar
                         name={member.full_name}
@@ -300,8 +317,9 @@ export default function TeamModal({
                             </a>
                           )}
                           {member.work_email && (
-                            <span className="flex items-center gap-1 text-[0.62rem] text-slate-500 dark:text-slate-400">
-                              <Mail size={10} /> {member.work_email}
+                            <span className="flex min-w-0 max-w-full items-center gap-1 text-[0.62rem] text-slate-500 dark:text-slate-400">
+                              <Mail size={10} className="shrink-0" />
+                              <span className="truncate">{member.work_email}</span>
                             </span>
                           )}
                         </div>
@@ -344,7 +362,7 @@ export default function TeamModal({
         {tab === 'my-features' && (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             <PersonalFeaturesPanel
-              features={features}
+              featureAvailability={featureAvailability}
               personalFeatures={personalFeatures}
               currentRole={currentRole}
               onToggle={onPersonalFeatureChange}
@@ -371,9 +389,22 @@ export default function TeamModal({
               archivedTasks={archivedTasks}
               statusEvents={statusEvents}
               columns={columns}
-              members={members}
+              members={activeMembers}
               projects={projects}
               currentProjectId={currentProjectId}
+            />
+          </div>
+        )}
+
+        {tab === 'polls' && features.polls !== false && (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <PollsModal
+              isOpen
+              embedded
+              onClose={onClose}
+              currentUserId={currentUserId}
+              currentRole={currentRole}
+              members={activeMembers}
             />
           </div>
         )}
@@ -399,3 +430,4 @@ export default function TeamModal({
     document.body,
   );
 }
+

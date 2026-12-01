@@ -35,6 +35,7 @@ const TASK_FEATURE_TOGGLES = [
 const PROJECT_MODULE_TOGGLES = [
   { key: 'module_meetings_enabled', label: 'Встречи и ВКС', hint: 'Вкладка «Встречи», комнаты и календарь встреч' },
   { key: 'module_whiteboard_enabled', label: 'Командная доска', hint: 'Вкладка «Доска» и BPMN-схемы' },
+  { key: 'module_wiki_enabled', label: 'Вики', hint: 'Статьи, документы, версии и база знаний' },
   { key: 'module_gantt_enabled', label: 'Диаграмма Ганта', hint: 'Планирование и ресурсы проекта' },
   { key: 'module_analytics_enabled', label: 'Аналитика', hint: 'KPI и отчёты по проекту' },
 ];
@@ -44,6 +45,7 @@ export default function ProjectsModal({
   trashedProjects = [],
   projectNotices = [],
   currentProjectId,
+  projectRole = null,
   currentRole,
   currentUserId,
   members = [],
@@ -76,7 +78,9 @@ export default function ProjectsModal({
   const canCreate = true;
   const currentProject = projects.find((project) => project.id === currentProjectId) || null;
   const canManageWorkflow = Boolean(currentProject)
-    && (CREATE_ROLES.includes(roleOf(currentRole)) || currentProject.owner_id === currentUserId);
+    && (CREATE_ROLES.includes(roleOf(currentRole))
+      || currentProject.owner_id === currentUserId
+      || projectRole === 'manager');
   const me = members.find((member) => member.id === currentUserId);
   const unreadNotices = projectNotices.filter((notice) => !notice.read_at);
   const canDeleteProject = (project) =>
@@ -370,11 +374,24 @@ export default function ProjectsModal({
                 </p>
               )}
 
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('create');
+                    setError('');
+                  }}
+                  className="glass-btn w-full !justify-center !px-3 !py-2 !text-xs"
+                >
+                  <Plus size={14} /> Новый проект
+                </button>
+              )}
+
               {currentProject && canManageWorkflow && (
                 <button
                   type="button"
                   onClick={() => onManageWorkflow?.(currentProject)}
-                  className="glass-btn w-full !justify-center !px-3 !py-2 !text-xs"
+                  className="glass-btn !mt-1 w-full !justify-center !px-3 !py-2 !text-xs"
                 >
                   <Settings2 size={14} /> Настроить этапы проекта
                 </button>
@@ -457,18 +474,7 @@ export default function ProjectsModal({
                 />
               )}
 
-              {canCreate && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('create');
-                    setError('');
-                  }}
-                  className="glass-btn mt-1 w-full !justify-center !px-3 !py-2 !text-xs"
-                >
-                  <Plus size={14} /> Новый проект
-                </button>
-              )}
+
             </div>
           ) : (
             <div className="space-y-4">

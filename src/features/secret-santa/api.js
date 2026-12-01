@@ -73,7 +73,7 @@ export async function fetchSecretSantaGame(gameId) {
   if (exclusionsError) return { game: null, error: exclusionsError };
 
   let assignment = null;
-  if (game.status === 'drawn') {
+  if (game.status === 'drawn' || game.status === 'completed') {
     const { data, error: assignmentError } = await supabase.rpc('secret_santa_my_assignment', {
       p_game_id: gameId,
     });
@@ -174,6 +174,13 @@ export async function drawSecretSanta(gameId) {
 
 export async function inviteSecretSantaUser(gameId, userId) {
   return supabase.rpc('secret_santa_invite', { p_game_id: gameId, p_user_id: userId });
+}
+
+export async function adminAddSecretSantaParticipant(gameId, userId) {
+  return supabase.rpc('secret_santa_admin_add_participant', {
+    p_game_id: gameId,
+    p_user_id: userId,
+  });
 }
 
 export async function respondSecretSantaInvitation(invitationId, accept) {

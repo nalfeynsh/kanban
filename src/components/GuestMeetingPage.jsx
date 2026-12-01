@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Loader2, ShieldAlert, Video } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { formatDue } from '../lib/format';
+import { openExternal } from '../lib/appConfig';
 
 const JITSI_DOMAIN = String(import.meta.env.VITE_JITSI_DOMAIN || 'meet.jit.si')
   .replace(/^https?:\/\//, '')
@@ -50,7 +51,7 @@ export default function GuestMeetingPage({ token }) {
       if (loadError) setError(loadError.message);
       else if (!data || data.length === 0) setError('Ссылка недействительна или встреча отменена.');
       else if (data[0].external_join_url) {
-        window.location.replace(data[0].external_join_url);
+        openExternal(data[0].external_join_url);
         return;
       } else setMeeting(data[0]);
       setLoading(false);

@@ -1,0 +1,46 @@
+{
+  "appId": "app.layero.kanban",
+  "appName": "Мой Канбан",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "https",
+    "allowNavigation": ["kanban.layero.app", "*.supabase.co"]
+  },
+  "android": {
+    "backgroundColor": "#070b19",
+    "allowMixedContent": false,
+    "adjustMarginsForEdgeToEdge": "auto"
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#070b19",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0,
+      "launchAutoHide": false,
+      "backgroundColor": "#070b19",
+      "androidBackgroundColor": "#070b19",
+      "iosBackgroundColor": "#070b19",
+      "showSpinner": false,
+      "androidScaleType": "CENTER_CROP",
+      "splashFullScreen": true,
+      "splashImmersive": true
+    },
+    "StatusBar": {
+      "overlaysWebView": false,
+      "style": "LIGHT",
+      "backgroundColor": "#f6f7ff"
+    },
+    "Keyboard": {
+      "resize": "body",
+      "resizeOnFullScreen": true,
+      "style": "DARK"
+    },
+    "Browser": {
+      "presentationStyle": "fullscreen"
+    }
+  }
+}

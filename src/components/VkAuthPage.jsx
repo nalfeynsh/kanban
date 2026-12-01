@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, KeyRound, Loader2, ShieldAlert } from 'lucide-react';
+import { apiUrl } from '../lib/appConfig';
 
 const VK_CLIENT_ID = import.meta.env.VITE_VK_CLIENT_ID || '54900725';
 
@@ -71,7 +72,7 @@ export default function VkAuthPage() {
       };
     }
 
-    fetch('/api/vk/token', {
+    fetch(apiUrl('/api/vk/token'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -217,3 +218,4 @@ export default function VkAuthPage() {
     </div>
   );
 }
+

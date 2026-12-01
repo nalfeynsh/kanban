@@ -1,7 +1,7 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Plus, Inbox, CheckSquare } from 'lucide-react';
+import { Plus, Inbox, CheckSquare, Search, X } from 'lucide-react';
 import TaskCard from './TaskCard';
 import Avatar from './Avatar';
 
@@ -27,14 +27,23 @@ export default function Column({
   onSelectColumn,
   dropPreview = null,
   taskFeatures = {},
+  relationCountByTask,
   readOnly = false,
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: column.id,
     data: { type: 'Column', columnId: column.id },
   });
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const visibleTasks = query.trim()
+    ? tasks.filter((task) => {
+        const text = `${task.title || ''} ${task.description || ''}`.replace(/<[^>]*>/g, ' ').toLowerCase();
+        return text.includes(query.trim().toLowerCase());
+      })
+    : tasks;
 
-  const taskIds = tasks.map((task) => task.id);
+  const taskIds = visibleTasks.map((task) => task.id);
   const accent = ACCENTS[index % ACCENTS.length];
   const allSelected = tasks.length > 0 && tasks.every((task) => selectedIds?.has(task.id));
   const responsible = column.responsible_id ? authorById?.get?.(column.responsible_id) : null;
@@ -59,7 +68,7 @@ export default function Column({
           <h2 className="truncate text-sm font-semibold tracking-wide text-slate-800 dark:text-slate-100">
             {column.title}
           </h2>
-          <span className="glass-chip font-mono">{tasks.length}</span>
+          <span className="glass-chip font-mono">{query.trim() ? `${visibleTasks.length}/${tasks.length}` : tasks.length}</span>
         </div>
 
         <div className="flex items-center gap-0.5">
@@ -92,6 +101,20 @@ export default function Column({
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen((value) => !value);
+              if (searchOpen) setQuery('');
+            }}
+            className={`rounded-lg p-1.5 transition hover:bg-white/70 dark:hover:bg-white/10 ${
+              searchOpen || query ? 'text-indigo-600 dark:text-indigo-300' : 'text-slate-500 dark:text-slate-400'
+            }`}
+            title="Поиск по задачам колонки"
+          >
+            <Search size={14} />
+          </button>
+
           {!readOnly && (
             <button
               type="button"
@@ -105,9 +128,29 @@ export default function Column({
         </div>
       </header>
 
+      {searchOpen && (
+        <div className="px-3 pb-1.5">
+          <div className="flex items-center gap-1.5 rounded-xl border border-slate-300/60 bg-white/65 px-2 py-1 dark:border-white/10 dark:bg-white/5">
+            <Search size={12} className="shrink-0 text-slate-400" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Найти задачу"
+              autoFocus
+              className="min-w-0 flex-1 bg-transparent text-[0.68rem] outline-none placeholder:text-slate-400"
+            />
+            {query && (
+              <button type="button" onClick={() => setQuery('')} className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" title="Очистить">
+                <X size={12} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="scrollbar-slim flex-1 overflow-y-auto px-3 pt-1 pb-2">
         <SortableContext items={taskIds} strategy={verticalListSortingStrategy}>
-          {tasks.map((task) => (
+          {visibleTasks.map((task) => (
             <Fragment key={task.id}>
               {previewInColumn && dropPreview.overTaskId === task.id && !dropPreview.after && dropSlot}
               <TaskCard
@@ -120,6 +163,7 @@ export default function Column({
                 selectionMode={selectionMode}
                 selected={Boolean(selectedIds?.has(task.id))}
                 taskFeatures={taskFeatures}
+                relationsCount={relationCountByTask?.get(task.id) || 0}
                 onToggleSelect={onToggleSelect}
                 suppressSortableTransform={previewInColumn}
               />
@@ -129,10 +173,10 @@ export default function Column({
           {previewInColumn && !dropPreview.overTaskId && dropSlot}
         </SortableContext>
 
-        {tasks.length === 0 && (
+        {visibleTasks.length === 0 && (
           <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-400/35 px-3 py-8 text-center text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
             <Inbox size={18} className="opacity-60" />
-            <span>Перетащите задачу сюда</span>
+            <span>{query.trim() ? 'Ничего не найдено' : 'Перетащите задачу сюда'}</span>
           </div>
         )}
       </div>

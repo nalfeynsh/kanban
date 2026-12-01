@@ -1,16 +1,51 @@
-# React + Vite
+# Мой Канбан
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Канбан-доска, календарь, чат, команда и вики. React 19 + Vite 8 + Supabase.
+Мобильное приложение — Capacitor 7 (Android APK/AAB, iOS/TestFlight) + PWA.
 
-Currently, two official plugins are available:
+## Быстрый старт
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install --legacy-peer-deps
+npm run dev      # http://localhost:5173
+npm run build    # dist/
+npm run lint
+```
 
-## React Compiler
+## Мобильное приложение
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+npm run apk        # подписанный release APK → artifacts/
+npm run aab        # AAB для Google Play
+npm run apk:debug  # debug APK
+npm run android:open
+npm run ios:open   # только macOS
+```
 
-## Expanding the ESLint configuration
+Демо мобильного интерфейса без входа: `/mobile-preview`.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Подробно: [docs/mobile-app.md](docs/mobile-app.md) — сборка, подпись, установка,
+iOS/TestFlight, PWA, ограничения и чек-лист проверки.
+
+## Вики
+
+Аналог Confluence внутри Канбана: пространства команды и проектов, статьи и документы в Markdown,
+версии с diff и восстановлением, совместные правки (Yjs + Realtime), вложения и скриншоты из буфера,
+ограничения доступа к отдельным страницам с гостевыми ссылками, inline-комментарии, поиск, импорт
+Markdown/TXT/DOCX и экспорт в Word/Excel. Установка — применить `supabase/migrations/067_wiki.sql` и
+`supabase/migrations/068_wiki_attachments_access_comments.sql`, затем открыть «Вики» в шапке.
+Подробно: [docs/wiki-scope.md](docs/wiki-scope.md).
+
+```bash
+npm run test:wiki       # Markdown, diff, Yjs
+npm run test:wiki:sql   # миграция в PGlite
+npm run test:wiki:ui    # SSR-рендер компонентов
+```
+
+## Документация
+
+- [AGENTS.md](AGENTS.md) — требования, решения, статус.
+- [docs/wiki-scope.md](docs/wiki-scope.md) — анализ Confluence и реализация Вики.
+- [docs/mobile-app.md](docs/mobile-app.md) — мобильное приложение.
+- [docs/mobile-android-scope.md](docs/mobile-android-scope.md) — анализ и оценки.
+- [docs/integration-api.md](docs/integration-api.md) — API v1.

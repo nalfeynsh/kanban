@@ -1,12 +1,19 @@
 import { supabase } from '../supabaseClient';
 
 export async function fetchNotifications(limit = 100) {
-  const { data, error } = await supabase
-    .from('notifications')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(limit);
-  return { notifications: Array.isArray(data) ? data : [], error };
+  let lastResult = { notifications: [], error: null };
+  // Supabase gateway иногда отвечает 409 при пробуждении проекта — повторяем с паузой.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data, error } = await supabase
+      .from('notifications')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    lastResult = { notifications: Array.isArray(data) ? data : [], error };
+    if (!error || ![409, 503].includes(Number(error.status))) break;
+    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 800 : 1600));
+  }
+  return lastResult;
 }
 
 export async function markNotificationRead(notificationId) {

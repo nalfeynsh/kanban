@@ -87,3 +87,9 @@ LiveKit Egress требует:
 - Токен выдаётся только после проверки Supabase-сессии и доступа к встрече через RLS.
 - Токен живёт 2 часа, комната ограничена именем `kanban-<room_token>`.
 - Не коммитьте `.env`.
+
+
+## Oracle Cloud Always Free
+
+Готовый контур для бесплатного пилота: `oracle-free/README.md`.
+Там Docker Compose, Caddy, встроенный TURN, проверка портов и чек-лист Layero.

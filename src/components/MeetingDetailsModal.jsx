@@ -14,12 +14,14 @@ import {
   MapPin,
   MessageCircle,
   Pencil,
+  Trash2,
   Video,
   X,
   XCircle,
 } from 'lucide-react';
 import Avatar from './Avatar';
 import { supabase } from '../supabaseClient';
+import { appUrl, openExternal } from '../lib/appConfig';
 import { formatDue } from '../lib/format';
 import { downloadMeetingIcs, googleCalendarUrl, outlookCalendarUrl } from '../lib/meetingCalendar';
 
@@ -51,6 +53,7 @@ export default function MeetingDetailsModal({
   onClose,
   onRespond,
   onCancel,
+  onDelete,
   onJoin,
   onOpenChat,
   onEnableGuest,
@@ -58,6 +61,7 @@ export default function MeetingDetailsModal({
   onEdit,
 }) {
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [guestCopied, setGuestCopied] = useState(false);
   const [guestBusy, setGuestBusy] = useState(false);
@@ -73,8 +77,8 @@ export default function MeetingDetailsModal({
   const isOrganizer = meeting.organizer_id === currentUserId;
   const organizer = memberById.get(meeting.organizer_id);
   const host = memberById.get(meeting.host_id || meeting.organizer_id);
-  const joinUrl = `${window.location.origin}/meet/${meeting.room_token}`;
-  const guestUrl = meeting.guest_token ? `${window.location.origin}/g/${meeting.guest_token}` : '';
+  const joinUrl = `${appUrl(`/meet/${meeting.room_token}`)}`;
+  const guestUrl = meeting.guest_token ? appUrl(`/g/${meeting.guest_token}`) : '';
   const isCancelled = meeting.status === 'cancelled';
   const calendarOrganizer = {
     name: organizer?.full_name,
@@ -159,6 +163,23 @@ export default function MeetingDetailsModal({
     else onClose();
   };
 
+  const handleDelete = async () => {
+    if (!onDelete) return;
+    if (
+      !window.confirm(
+        `Удалить встречу «${meeting.title}» навсегда? Вместе с ней удалятся приглашения, чат и записи.`,
+      )
+    ) {
+      return;
+    }
+    setDeleting(true);
+    setError('');
+    const ok = await onDelete(meeting.id);
+    setDeleting(false);
+    if (!ok) setError('Не удалось удалить встречу');
+    else onClose();
+  };
+
   const handleRecording = async (recording) => {
     setOpeningRecording(recording.id);
     setError('');
@@ -170,7 +191,7 @@ export default function MeetingDetailsModal({
       setError(urlError?.message || 'Не удалось открыть запись');
       return;
     }
-    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+    openExternal(data.signedUrl);
   };
 
   return createPortal(
@@ -530,6 +551,18 @@ export default function MeetingDetailsModal({
                 <Pencil size={13} /> Изменить / перенести
               </button>
             )}
+            {isOrganizer && onDelete && (
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={deleting}
+                className="glass-btn glass-btn-danger !px-3 !py-1.5 !text-xs"
+                title="Удалить встречу навсегда"
+              >
+                {deleting ? <Loader size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                Удалить
+              </button>
+            )}
             {isOrganizer && !isCancelled && (
               <button
                 type="button"
@@ -551,3 +584,4 @@ export default function MeetingDetailsModal({
     document.body,
   );
 }
+

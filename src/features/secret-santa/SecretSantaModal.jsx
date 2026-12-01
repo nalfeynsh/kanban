@@ -5,6 +5,7 @@ import SecretSantaCreateForm from './SecretSantaCreateForm';
 import SecretSantaGame from './SecretSantaGame';
 import {
   addSecretSantaExclusion,
+  adminAddSecretSantaParticipant,
   deleteSecretSantaGame,
   drawSecretSanta,
   fetchSecretSantaGame,
@@ -28,6 +29,7 @@ export default function SecretSantaModal({
   currentUserId,
   currentRole = 'member',
   initialGameId = null,
+  onGamesChanged,
 }) {
   const [games, setGames] = useState([]);
   const [selectedGame, setSelectedGame] = useState(null);
@@ -58,6 +60,7 @@ export default function SecretSantaModal({
     ]).then(([gamesResult, gameResult]) => {
       if (!alive) return;
       setGames(gamesResult.games);
+      onGamesChanged?.();
       if (gamesResult.error) setError(secretSantaError(gamesResult.error));
       if (initialGameId && gameResult.game) {
         setSelectedGame(gameResult.game);
@@ -70,19 +73,23 @@ export default function SecretSantaModal({
     return () => {
       alive = false;
     };
-  }, [isOpen, initialGameId]);
+  }, [isOpen, initialGameId, onGamesChanged]);
 
   const canManageGame = (game) => Boolean(game && (
     game.manager_id === currentUserId
     || game.created_by === currentUserId
     || ['admin', 'manager', 'deputy'].includes(currentRole)
   ));
-  const canDeleteGame = ['admin', 'manager', 'deputy'].includes(currentRole);
+  const canDeleteGame = currentRole === 'admin';
+  const canControlGame = currentRole === 'admin';
 
   const refreshGames = async () => {
     const { games: rows, error: loadError } = await fetchSecretSantaGames();
     if (loadError) setError(secretSantaError(loadError));
-    else setGames(rows);
+    else {
+      setGames(rows);
+      onGamesChanged?.();
+    }
   };
 
   const openGame = async (gameId) => {
@@ -150,8 +157,16 @@ export default function SecretSantaModal({
     await run(() => inviteSecretSantaUser(selectedGame.id, userId));
   };
 
+  const handleAdminAdd = async (userId) => {
+    if (!selectedGame) return;
+    return run(() => adminAddSecretSantaParticipant(selectedGame.id, userId));
+  };
+
   const handleRespondInvitation = async (invitationId, accept) => {
-    await run(() => respondSecretSantaInvitation(invitationId, accept));
+    const result = await run(() => respondSecretSantaInvitation(invitationId, accept));
+    if (accept && !result?.error && selectedGame?.id) {
+      await run(() => joinSecretSantaGame(selectedGame.id));
+    }
   };
 
   if (!isOpen) return null;
@@ -171,7 +186,7 @@ export default function SecretSantaModal({
         if (event.target === event.currentTarget) onClose?.();
       }}
     >
-      <div className="modal-panel santa-panel relative flex max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-6xl flex-col overflow-hidden rounded-3xl">
+      <div className="modal-panel santa-panel relative flex max-h-[96vh] min-h-[min(86vh,760px)] w-[calc(100vw-1.5rem)] max-w-[92rem] flex-col overflow-hidden rounded-3xl">
         <div className="santa-snowfall" aria-hidden="true">
           {snowflakes.map((flake, index) => (
             <span
@@ -244,16 +259,19 @@ export default function SecretSantaModal({
               />
             ) : (
               <SecretSantaGame
-                key={selectedGame.id}
+                key={`${selectedGame.id}:${selectedGame.participants.find((participant) => participant.user_id === currentUserId && !participant.withdrawn_at)?.id || 'guest'}`}
                 game={selectedGame}
                 assignment={assignment}
                 members={members}
                 currentUserId={currentUserId}
+                currentRole={currentRole}
                 canManage={canManageGame(selectedGame)}
+                canControl={canControlGame}
                 canDelete={canDeleteGame}
                 busy={busy}
                 invitations={selectedGame.invitations || []}
                 onInvite={handleInvite}
+                onAdminAdd={handleAdminAdd}
                 onRespondInvitation={handleRespondInvitation}
                 onBack={() => {
                   setSelectedGame(null);

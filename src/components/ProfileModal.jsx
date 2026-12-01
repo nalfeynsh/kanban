@@ -18,6 +18,7 @@ import {
   Trash2,
   KeyRound,
   Clock,
+  Cake,
 } from 'lucide-react';
 import { supabase, authRedirectUrl } from '../supabaseClient';
 import { pickFields, supports } from '../lib/schema';
@@ -39,6 +40,7 @@ const EMPTY_FORM = {
   show_personal_data: false,
   avatar_url: '',
   workday_hours: 8,
+  birth_date: '',
 };
 
 /** Кэш-бастер для публичной ссылки: один и тот же путь, но новое фото */
@@ -58,6 +60,7 @@ function toForm(profile) {
     show_personal_data: Boolean(profile.show_personal_data),
     avatar_url: profile.avatar_url || '',
     workday_hours: Number(profile.workday_hours) || 8,
+    birth_date: String(profile.birth_date || '').slice(0, 10),
   };
 }
 
@@ -83,6 +86,10 @@ export default function ProfileModal({
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const [passwordNotice, setPasswordNotice] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailError, setEmailError] = useState('');
+  const [emailNotice, setEmailNotice] = useState('');
   const avatarInputRef = useRef(null);
 
   const profileId = profile?.id || user?.id || null;
@@ -219,6 +226,33 @@ export default function ProfileModal({
 
   const setField = (key, value) => setFormData((prev) => ({ ...prev, [key]: value }));
 
+  const changeEmail = async () => {
+    setEmailError('');
+    setEmailNotice('');
+    const nextEmail = newEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+      setEmailError('Введите корректный адрес почты.');
+      return;
+    }
+    if (!user?.email) {
+      setEmailError('У аккаунта нет почты.');
+      return;
+    }
+    if (nextEmail === String(user.email).toLowerCase()) {
+      setEmailError('Это уже текущая почта.');
+      return;
+    }
+    setEmailBusy(true);
+    const { error } = await supabase.auth.updateUser({ email: nextEmail });
+    if (error) {
+      setEmailError(error.message || 'Не удалось изменить почту.');
+    } else {
+      setEmailNotice(`Письмо для подтверждения отправлено на ${nextEmail}. После подтверждения почта для входа изменится.`);
+      setNewEmail('');
+    }
+    setEmailBusy(false);
+  };
+
   const changePassword = async () => {
     setPasswordError('');
     setPasswordNotice('');
@@ -283,6 +317,7 @@ export default function ProfileModal({
       show_personal_data: formData.show_personal_data,
       avatar_url: formData.avatar_url || null,
       workday_hours: Math.max(1, Math.min(24, Number(formData.workday_hours) || 8)),
+      birth_date: formData.birth_date || null,
     };
 
     const migrationHint = telegramSupported
@@ -301,6 +336,7 @@ export default function ProfileModal({
         new Set([
           'id',
           'full_name',
+          'birth_date',
           'color',
           'show_personal_data',
           'work_phone',
@@ -495,7 +531,7 @@ export default function ProfileModal({
                   value={formData.work_phone}
                   onChange={(event) => setField('work_phone', formatPhone(event.target.value))}
                   className="glass-input"
-                  placeholder="+7 (999) 123-45-67"
+                  placeholder="+7 (999) 123-45-67 или 1234"
                 />
               </label>
               <label className="block">
@@ -545,6 +581,21 @@ export default function ProfileModal({
                 title="Индивидуальная ставка: 4 = 0,5 ставки"
               />
             </label>
+
+            <label className="mt-3 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <Cake size={13} className="text-rose-500" />
+              Дата рождения
+              <input
+                type="date"
+                value={formData.birth_date}
+                onChange={(event) => setField('birth_date', event.target.value)}
+                className="glass-input ml-auto !w-40 !py-1 !text-xs"
+                max={new Date().toISOString().slice(0, 10)}
+              />
+            </label>
+            <p className="mt-1 text-[0.62rem] text-slate-400 dark:text-slate-500">
+              В день рождения команда увидит поздравление на стартовой странице.
+            </p>
 
             <div>
               <span className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -661,6 +712,39 @@ export default function ProfileModal({
                 )}
               </div>
             )}
+
+            <div className="mb-3 rounded-xl border border-slate-300/60 bg-white/70 px-3 py-2.5 dark:border-white/10 dark:bg-white/5">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">
+                <Mail size={12} /> Почта для входа
+              </p>
+              <p className="mt-0.5 text-[0.68rem] text-slate-500 dark:text-slate-400">
+                Текущая: {user?.email || 'не указана'}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <input
+                  type="email"
+                  value={newEmail}
+                  onChange={(event) => setNewEmail(event.target.value)}
+                  placeholder="новая@company.ru"
+                  autoComplete="email"
+                  className="glass-input min-w-0 flex-1 !py-1.5 !text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={changeEmail}
+                  disabled={emailBusy}
+                  className="glass-btn !px-2.5 !py-1.5 !text-[0.68rem]"
+                >
+                  {emailBusy ? <Loader2 size={12} className="animate-spin" /> : <Mail size={12} />}
+                  Изменить почту
+                </button>
+              </div>
+              {emailError && <p className="mt-1 text-[0.65rem] text-rose-600 dark:text-rose-300">{emailError}</p>}
+              {emailNotice && <p className="mt-1 text-[0.65rem] text-emerald-600 dark:text-emerald-300">{emailNotice}</p>}
+              <p className="mt-1 text-[0.62rem] text-slate-400 dark:text-slate-500">
+                Новый адрес нужно подтвердить по ссылке из письма.
+              </p>
+            </div>
 
             <div className="rounded-xl border border-slate-300/60 bg-white/70 px-3 py-2.5 dark:border-white/10 dark:bg-white/5">
               <p className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">

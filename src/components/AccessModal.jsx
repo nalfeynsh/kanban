@@ -15,6 +15,7 @@ import {
   Table2,
 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import { appUrl } from '../lib/appConfig';
 import {
   PERMISSIONS,
   ROLE_META,
@@ -156,7 +157,9 @@ export default function AccessModal({
 
   const filteredMembers = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const sorted = [...members].sort((a, b) => {
+    const sorted = members
+      .filter((member) => !member.deleted_at && member.is_active !== false)
+      .sort((a, b) => {
       const roleDelta = ROLE_ORDER.indexOf(roleOf(a)) - ROLE_ORDER.indexOf(roleOf(b));
       if (roleDelta !== 0) return roleDelta;
       return (a.full_name || '').localeCompare(b.full_name || '', 'ru');
@@ -181,7 +184,7 @@ export default function AccessModal({
     }
   };
 
-  const inviteUrl = (id, code = '') => `${window.location.origin}/?invite=${id}${code ? `&code=${encodeURIComponent(code)}` : ''}`;
+  const inviteUrl = (id, code = '') => `${appUrl('/')}?invite=${id}${code ? `&code=${encodeURIComponent(code)}` : ''}`;
 
   const sendInviteEmail = async (invite) => {
     setSendingInviteId(invite.id);
@@ -191,7 +194,7 @@ export default function AccessModal({
       email: invite.email,
       options: {
         shouldCreateUser: true,
-        emailRedirectTo: `${window.location.origin}/?invite=${invite.id}&welcome=1${invite.code ? `&code=${encodeURIComponent(invite.code)}` : ''}`,
+        emailRedirectTo: `${appUrl('/')}?invite=${invite.id}&welcome=1${invite.code ? `&code=${encodeURIComponent(invite.code)}` : ''}`,
         data: {
           invite_id: invite.id,
           invite_code: invite.code || null,
@@ -1018,3 +1021,4 @@ export default function AccessModal({
     document.body,
   );
 }
+

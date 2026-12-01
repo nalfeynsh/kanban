@@ -18,6 +18,7 @@ import {
   Stethoscope,
 } from 'lucide-react';
 import { supabase, authRedirectUrl, OAUTH_CALLBACK_URL } from '../supabaseClient';
+import { IS_NATIVE } from '../lib/appConfig';
 import { YANDEX_LOGIN_ENABLED } from '../lib/features';
 import {
   readOAuthError,
@@ -434,7 +435,14 @@ export default function LoginPage() {
             </button>
           </p>
 
-          {YANDEX_LOGIN_ENABLED && (
+          {YANDEX_LOGIN_ENABLED && IS_NATIVE && (
+            <p className="mt-4 rounded-xl border border-slate-300/60 bg-white/60 px-3 py-2 text-center text-[0.7rem] text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+              В приложении вход по почте и паролю. Вход через Яндекс доступен в браузере на
+              kanban.layero.app.
+            </p>
+          )}
+
+          {YANDEX_LOGIN_ENABLED && !IS_NATIVE && (
             <>
               <div className="relative my-5">
                 <div className="absolute inset-0 flex items-center">
@@ -469,7 +477,7 @@ export default function LoginPage() {
             </>
           )}
 
-          {YANDEX_LOGIN_ENABLED && showDiag && (
+          {YANDEX_LOGIN_ENABLED && !IS_NATIVE && showDiag && (
             <div className="mt-2 space-y-2.5 rounded-xl border border-slate-300/60 bg-white/75 p-3 text-[0.68rem] text-slate-600 backdrop-blur dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
               {oauthInfo && (
                 <div className="rounded-lg border border-rose-400/40 bg-rose-500/10 px-2.5 py-2 text-rose-700 dark:text-rose-300">
@@ -534,7 +542,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          {YANDEX_LOGIN_ENABLED && (
+          {YANDEX_LOGIN_ENABLED && !IS_NATIVE && (
             <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[0.65rem] text-slate-500 dark:text-slate-400">
               <Send size={11} /> Вход через Яндекс также требует приглашения
             </p>
