@@ -1348,16 +1348,16 @@ Advanced Protection, рабочий профиль, overlay/accessibility, ме�
   флаг, модуль проекта, `create_project_full`. `068_wiki_attachments_access_comments.sql` —
   вложения, bucket и Storage-политики, ограничения страниц, гостевые ссылки, якоря комментариев.
 - [x] **Тесты.** `npm run test:wiki` — 20 тестов Markdown/diff/Yjs/импорта/вложений/экспорта;
-  `npm run test:wiki:sql` — 17 SQL-тестов (067–068) в PGlite (RLS, RPC, версии, ссылки, комментарии,
-  импорт, ограничения, гостевая ссылка, права); `npm run test:wiki:ui` — SSR-рендер 10 компонентов;
+  `npm run test:wiki:sql` — 18 SQL-тестов (067–069) в PGlite (RLS, RPC, версии, ссылки, комментарии,
+  импорт, ограничения, наследование, гостевая ссылка, права); `npm run test:wiki:ui` — SSR-рендер 10 компонентов;
   `npm run test:bpmn` — 4 теста BPMN-экспорта/импорта.
   Дополнительно проверены две вкладки в headless Chrome и импорт Markdown/DOCX в браузере.
 - [x] **Документация.** `docs/wiki-scope.md`, скриншоты desktop/mobile/editor/comments/diff/create/import/access/public.
 
 ### Установка
 
-Применить `supabase/migrations/067_wiki.sql` и
-`supabase/migrations/068_wiki_attachments_access_comments.sql` в SQL Editor Supabase. Затем открыть
+Применить `supabase/migrations/067_wiki.sql`, `supabase/migrations/068_wiki_attachments_access_comments.sql`
+и `supabase/migrations/069_wiki_private_realtime_inheritance.sql` в SQL Editor Supabase. Затем открыть
 «Вики». Дополнительных env-переменных не нужно. Если миграция не применена, интерфейс показывает
 понятное сообщение, а не белый экран.
 
@@ -1368,5 +1368,5 @@ Advanced Protection, рабочий профиль, overlay/accessibility, ме�
 - Нет упоминаний `@сотрудник` и уведомлений о них.
 - Нет макросов/Jira-ссылок и блогов.
 - Нет email/Telegram-уведомлений по комментариям (центр уведомлений есть).
-- Realtime-канал один на страницу и публичен по UUID; для строгой приватности нужны private-каналы
-  Supabase и RLS на `realtime.messages`.
+- Realtime-канал один на страницу; для `restricted`-страниц используется private-канал с RLS,
+  для обычных — публичный авторизованный канал. Для сотен редакторов нужен collab-сервер.

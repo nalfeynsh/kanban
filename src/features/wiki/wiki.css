@@ -3451,3 +3451,15 @@
 	flex-shrink: 0;
 	color: var(--ink-muted);
 }
+
+.wiki-access-inherited {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.35rem;
+	padding: 0.45rem 0.55rem;
+	border: 1px solid rgba(245, 158, 11, 0.35);
+	border-radius: 0.6rem;
+	background: rgba(245, 158, 11, 0.08);
+	color: #b45309;
+	line-height: 1.45;
+}

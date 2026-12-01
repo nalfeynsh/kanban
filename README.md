@@ -32,8 +32,9 @@ iOS/TestFlight, PWA, ограничения и чек-лист проверки.
 Аналог Confluence внутри Канбана: пространства команды и проектов, статьи и документы в Markdown,
 версии с diff и восстановлением, совместные правки (Yjs + Realtime), вложения и скриншоты из буфера,
 ограничения доступа к отдельным страницам с гостевыми ссылками, inline-комментарии, поиск, импорт
-Markdown/TXT/DOCX и экспорт в Word/Excel. Установка — применить `supabase/migrations/067_wiki.sql` и
-`supabase/migrations/068_wiki_attachments_access_comments.sql`, затем открыть «Вики» в шапке.
+Markdown/TXT/DOCX и экспорт в Word/Excel. Установка — применить `supabase/migrations/067_wiki.sql`,
+`supabase/migrations/068_wiki_attachments_access_comments.sql` и
+`supabase/migrations/069_wiki_private_realtime_inheritance.sql`, затем открыть «Вики» в шапке.
 Подробно: [docs/wiki-scope.md](docs/wiki-scope.md).
 
 ```bash

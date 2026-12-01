@@ -208,6 +208,20 @@ function RemoteCursorRail({ peers, content }) {
   );
 }
 
+function hasRestrictedAncestor(pages, page) {
+  const byId = new Map(pages.map((item) => [item.id, item]));
+  let current = page;
+  const seen = new Set();
+  while (current?.parent_id && !seen.has(current.id)) {
+    seen.add(current.id);
+    const parent = byId.get(current.parent_id);
+    if (!parent) return false;
+    if (parent.visibility === 'restricted') return true;
+    current = parent;
+  }
+  return false;
+}
+
 export default function WikiPage({
   page,
   space,
@@ -262,6 +276,11 @@ export default function WikiPage({
   const [visibility, setVisibility] = useState(page.visibility === 'restricted' ? 'restricted' : 'space');
   const [shareEnabled, setShareEnabled] = useState(Boolean(page.share_enabled));
   const [shareToken, setShareToken] = useState(page.share_token || '');
+  const inheritedRestricted = useMemo(
+    () => hasRestrictedAncestor(pages, page),
+    [pages, page],
+  );
+  const privateCollab = visibility === 'restricted' || inheritedRestricted;
   const [versions, setVersions] = useState([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [watching, setWatching] = useState(false);
@@ -651,6 +670,7 @@ export default function WikiPage({
     const provider = createWikiCollab({
       pageId: page.id,
       doc,
+      privateChannel: privateCollab,
       user: {
         id: userId,
         name: profile?.full_name || 'Сотрудник',
@@ -1480,6 +1500,11 @@ export default function WikiPage({
     setShareEnabled(Boolean(nextShare));
     setShareToken(nextToken || '');
     if (updatedPage) onPageUpdated?.(updatedPage);
+    const nextPrivate = nextVisibility === 'restricted' || inheritedRestricted;
+    if (nextPrivate !== privateCollab) {
+      onNotify?.('Доступ изменён. Страница перезагрузится, чтобы применить приватный канал.', 'info');
+      window.setTimeout(() => window.location.reload(), 500);
+    }
   };
 
   const handleResolveComment = async (comment, resolved) => {
@@ -2233,6 +2258,7 @@ export default function WikiPage({
           page={{ ...page, visibility, share_enabled: shareEnabled, share_token: shareToken }}
           members={members}
           currentUserId={userId}
+          inheritedRestricted={inheritedRestricted}
           onClose={() => setAccessOpen(false)}
           onSaved={handleAccessSaved}
           onNotify={onNotify}

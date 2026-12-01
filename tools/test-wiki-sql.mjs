@@ -106,6 +106,13 @@ await db.exec(`
     select string_to_array(name, '/')
   $$;
 
+  create schema realtime;
+  create table realtime.messages (topic text);
+  create or replace function realtime.topic()
+  returns text language sql stable as $$
+    select current_setting('realtime.topic', true)
+  $$;
+
   create or replace function public.current_role() returns text
   language sql stable security definer set search_path = public as $$
     select coalesce((select role from public.profiles where id = auth.uid()), 'member');
@@ -149,6 +156,7 @@ migration = migration
 
 await db.exec(migration);
 await db.exec(fs.readFileSync('supabase/migrations/068_wiki_attachments_access_comments.sql', 'utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/069_wiki_private_realtime_inheritance.sql', 'utf8'));
 await asUser(USER);
 
 await test('миграция выполняется, таблицы созданы', async () => {
@@ -325,6 +333,51 @@ await test('ограничение доступа и гостевая ссылк
   const disabled = await db.query(`select wiki_public_page($1)`, [token]);
   if (disabled.rows[0].wiki_public_page !== null) {
     throw new Error('отключённая ссылка продолжает работать');
+  }
+});
+
+let childPageId = null;
+
+await test('наследование restricted-доступа дочерней страницей', async () => {
+  const spaceId = await scalar(`select id from wiki_ensure_space($1)`, [PROJECT]);
+  await asUser(USER);
+  const child = await db.query(
+    `select * from wiki_create_page($1, $2, $3, 'article', $4, 'published', '{}'::text[], null)`,
+    [spaceId, pageId, 'Дочерняя страница', 'Текст дочерней страницы'],
+  );
+  childPageId = child.rows[0].id;
+  if (!childPageId) throw new Error('дочерняя страница не создана');
+
+  await asUser(USER2);
+  if (!(await scalar(`select wiki_can_read_page($1)`, [childPageId]))) {
+    throw new Error('приглашённый в родителя не видит дочернюю страницу');
+  }
+  await asUser(USER3);
+  if (await scalar(`select wiki_can_read_page($1)`, [childPageId])) {
+    throw new Error('посторонний видит ребёнка restricted-родителя');
+  }
+
+  await asUser(USER);
+  await db.query(`select wiki_set_page_visibility($1, 'restricted', $2)`, [
+    childPageId,
+    [USER3],
+  ]);
+  await asUser(USER3);
+  if (await scalar(`select wiki_can_read_page($1)`, [childPageId])) {
+    throw new Error('доступ к ребёнку обошёл restricted-родителя');
+  }
+  await asUser(USER2);
+  if (await scalar(`select wiki_can_read_page($1)`, [childPageId])) {
+    throw new Error('ребёнок с restricted-доступом открылся без явного доступа');
+  }
+  await asUser(USER);
+  await db.query(`select wiki_set_page_visibility($1, 'restricted', $2)`, [
+    childPageId,
+    [USER2, USER3],
+  ]);
+  await asUser(USER2);
+  if (!(await scalar(`select wiki_can_read_page($1)`, [childPageId]))) {
+    throw new Error('явный доступ к ребёнку не сработал');
   }
 });
 

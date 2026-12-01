@@ -16,6 +16,7 @@ export default function WikiAccessDialog({
   page,
   members = [],
   currentUserId,
+  inheritedRestricted = false,
   onClose,
   onSaved,
   onNotify,
@@ -180,6 +181,13 @@ export default function WikiAccessDialog({
             <span>Вы, администраторы и сотрудники из списка</span>
           </button>
         </div>
+
+        {inheritedRestricted && (
+          <div className="wiki-access-note wiki-access-inherited">
+            <Lock size={12} /> Доступ наследуется: родительская страница ограничена. Пока она
+            закрыта, эта страница тоже скрыта, даже в режиме «Всё пространство».
+          </div>
+        )}
 
         {visibility === 'restricted' && (
           <div className="wiki-access-members">

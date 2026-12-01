@@ -17,6 +17,7 @@ export function createWikiCollab({
   pageId,
   doc,
   user,
+  privateChannel = false,
   onPeers,
   onStatus,
   onPageEvent,
@@ -47,6 +48,7 @@ export function createWikiCollab({
 
   const channel = supabase.channel(`wiki:collab:${pageId}`, {
     config: {
+      private: Boolean(privateChannel),
       broadcast: { self: false, ack: false },
       presence: { key: user?.id || clientId },
     },
