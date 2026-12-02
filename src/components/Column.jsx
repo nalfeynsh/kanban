@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Plus, Inbox, CheckSquare, Search, X } from 'lucide-react';
+import { Plus, Inbox, CheckSquare, Search, X, GripVertical } from 'lucide-react';
 import TaskCard from './TaskCard';
 import Avatar from './Avatar';
 
@@ -29,6 +29,13 @@ export default function Column({
   taskFeatures = {},
   relationCountByTask,
   readOnly = false,
+  canReorder = false,
+  isColumnDragging = false,
+  isColumnDragOver = false,
+  onColumnDragStart,
+  onColumnDragEnd,
+  onColumnDragOver,
+  onColumnDrop,
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: column.id,
@@ -57,14 +64,42 @@ export default function Column({
   return (
     <section
       ref={setNodeRef}
+      onDragOver={(event) => {
+        if (!canReorder || !onColumnDragOver) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        onColumnDragOver(column.id);
+      }}
+      onDrop={(event) => {
+        if (!canReorder || !onColumnDrop) return;
+        event.preventDefault();
+        onColumnDrop(column.id);
+      }}
       className={`column-shell flex h-[calc(100vh-200px)] max-h-[calc(100vh-150px)] shrink-0 flex-col overflow-hidden rounded-3xl transition-all ${
         isOver ? 'column-drop-active' : ''
-      }`}
+      } ${isColumnDragging ? 'column-column-dragging' : ''} ${isColumnDragOver ? 'column-column-drag-over' : ''}`}
     >
       <div className={`h-[3px] w-full bg-gradient-to-r ${accent}`} aria-hidden="true" />
 
       <header className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
         <div className="flex min-w-0 items-center gap-2">
+          {canReorder && (
+            <button
+              type="button"
+              draggable
+              onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', column.id);
+                onColumnDragStart?.(column.id);
+              }}
+              onDragEnd={() => onColumnDragEnd?.()}
+              className="column-drag-handle shrink-0 cursor-grab active:cursor-grabbing"
+              title="Перетащите, чтобы изменить порядок блоков"
+              aria-label={`Переместить блок «${column.title}»`}
+            >
+              <GripVertical size={15} />
+            </button>
+          )}
           <h2 className="truncate text-sm font-semibold tracking-wide text-slate-800 dark:text-slate-100">
             {column.title}
           </h2>

@@ -12,6 +12,7 @@
     "test:wiki:sql": "node tools/test-wiki-sql.mjs",
     "test:wiki:ui": "node tools/wiki-ssr-check.mjs",
     "test:bpmn": "node tools/test-bpmn-import.mjs",
+    "test:columns": "node tools/test-columns.mjs",
     "preview": "vite preview",
     "build:mobile": "vite build",
     "cap:sync:android": "npm run build:mobile && cap sync android",

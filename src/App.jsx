@@ -85,6 +85,7 @@ import {
 import { readOAuthError, explainOAuthError, cleanOAuthUrl } from './lib/oauth';
 import { canSeeTask, matchesMode } from './lib/access';
 import { byPosition, isTaskOverdue } from './lib/format';
+import { moveColumn } from './lib/columns';
 import { normalizePriority } from './lib/priority';
 import { registerRoleDefinitions, can } from './lib/permissions';
 import { clearLocalTelegram, getLocalTelegram, setLocalTelegram } from './lib/localProfile';
@@ -131,6 +132,8 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [columns, setColumns] = useState([]);
+  const [draggedColumnId, setDraggedColumnId] = useState(null);
+  const [columnDragOverId, setColumnDragOverId] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [archivedTasks, setArchivedTasks] = useState([]);
   const [statusEvents, setStatusEvents] = useState([]);
@@ -1247,6 +1250,47 @@ export default function App() {
     [columns, visibleTasks],
   );
 
+  const handleColumnDragStart = (columnId) => {
+    if (!canManageCurrentProject) return;
+    setDraggedColumnId(columnId);
+    setColumnDragOverId(null);
+  };
+
+  const clearColumnDrag = () => {
+    setDraggedColumnId(null);
+    setColumnDragOverId(null);
+  };
+
+  const handleColumnDragOver = (columnId) => {
+    if (!draggedColumnId || draggedColumnId === columnId) return;
+    if (columnDragOverId !== columnId) setColumnDragOverId(columnId);
+  };
+
+  const handleColumnDrop = async (targetColumnId) => {
+    const sourceColumnId = draggedColumnId;
+    clearColumnDrag();
+    if (!sourceColumnId || sourceColumnId === targetColumnId || !canManageCurrentProject) return;
+
+    const previous = columns;
+    const normalized = moveColumn(columns, sourceColumnId, targetColumnId);
+    if (normalized === columns) return;
+    setColumns(normalized);
+
+    const results = await Promise.all(
+      normalized.map((column) =>
+        supabase
+          .from('columns')
+          .update({ position: column.position })
+          .eq('id', column.id),
+      ),
+    );
+    const failed = results.find((result) => result.error)?.error;
+    if (failed) {
+      setColumns(previous);
+      setBanner(`Не удалось изменить порядок блоков: ${failed.message}`);
+    }
+  };
+
   const currentProject = useMemo(
     () => projects.find((project) => project.id === currentProjectId) || null,
     [projects, currentProjectId],
@@ -1278,6 +1322,14 @@ export default function App() {
     if (currentProject.id === MAIN_PROJECT_ID) return false;
     return Boolean(projectRoleMap[currentProject.id]);
   }, [currentProject, profile?.role, projectRoleMap]);
+
+  const canManageCurrentProject = !currentProject
+    ? false
+    : ['admin', 'manager', 'deputy'].includes(profile?.role)
+      ? true
+      : currentProject.id === MAIN_PROJECT_ID
+        ? false
+        : ['owner', 'manager'].includes(projectRoleMap[currentProject.id]);
 
   const taskFeatures = useMemo(
     () => ({
@@ -3607,6 +3659,13 @@ export default function App() {
                         taskFeatures={taskFeatures}
                         relationCountByTask={relationCountByTask}
                         readOnly={!canEditCurrentProject}
+                        canReorder={canManageCurrentProject}
+                        isColumnDragging={draggedColumnId === column.id}
+                        isColumnDragOver={columnDragOverId === column.id}
+                        onColumnDragStart={handleColumnDragStart}
+                        onColumnDragEnd={clearColumnDrag}
+                        onColumnDragOver={handleColumnDragOver}
+                        onColumnDrop={handleColumnDrop}
                       />
                     ))}
                   </div>

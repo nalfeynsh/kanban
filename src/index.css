@@ -2456,3 +2456,29 @@ textarea.glass-input {
 	background: rgba(8, 12, 26, 0.97);
 	box-shadow: 0 -10px 30px -24px #000;
 }
+
+/* Перестановка блоков доски */
+.column-column-dragging {
+	opacity: 0.45;
+	transform: scale(0.985);
+}
+
+.column-column-drag-over {
+	border-color: rgba(99, 102, 241, 0.8);
+	box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.22), var(--glass-shadow);
+}
+
+.column-drag-handle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--ink-muted);
+	padding: 0.1rem;
+	border-radius: 0.35rem;
+	transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.column-drag-handle:hover {
+	color: var(--accent);
+	background: var(--glass-bg-soft);
+}
