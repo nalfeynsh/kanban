@@ -35,6 +35,7 @@ import {
 import TipTapEditor from './TipTapEditor';
 import DateTimeField from './DateTimeField';
 import FilePreviewModal from './FilePreviewModal';
+import { isTextFile } from '../lib/textEncoding';
 import Avatar from './Avatar';
 import { supabase } from '../supabaseClient';
 import {
@@ -673,7 +674,8 @@ export default function TaskDetailModal({
                       const previewable =
                         isImage ||
                         file.type === 'application/pdf' ||
-                        /\.(jpeg|jpg|gif|png|bmp|svg|pdf)$/i.test(file.name);
+                        /\.(jpeg|jpg|gif|png|bmp|svg|pdf)$/i.test(file.name) ||
+                        isTextFile(file);
                       return (
                         <li
                           key={file.id}

@@ -13,6 +13,8 @@
     "test:wiki:ui": "node tools/wiki-ssr-check.mjs",
     "test:bpmn": "node tools/test-bpmn-import.mjs",
     "test:columns": "node tools/test-columns.mjs",
+    "test:text": "node tools/test-text-encoding.mjs",
+    "test:spellcheck": "node tools/test-spellcheck.mjs",
     "preview": "vite preview",
     "build:mobile": "vite build",
     "cap:sync:android": "npm run build:mobile && cap sync android",

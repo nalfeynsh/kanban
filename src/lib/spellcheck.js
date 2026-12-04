@@ -1,4 +1,7 @@
 import { apiUrl } from './appConfig';
+import { normalizeSpellWord } from './spellcheckWord';
+
+export { normalizeSpellWord } from './spellcheckWord';
 
 const CACHE = new Map();
 const CACHE_MS = 5 * 60 * 1000;
@@ -62,13 +65,6 @@ export async function checkSpelling(text, language = 'ru-RU') {
 
 const DICTIONARY_PREFIX = 'kanban.spellcheck.dictionary.';
 const DICTIONARY_LIMIT = 500;
-
-export function normalizeSpellWord(value) {
-  return String(value || '')
-    .toLocaleLowerCase('ru-RU')
-    .replace(/^[^A-Za-zА-Яа-яЁё]+|[^A-Za-zА-Яа-яЁё]+$/g, '')
-    .trim();
-}
 
 export function readSpellDictionary(userId) {
   try {

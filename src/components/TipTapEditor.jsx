@@ -21,6 +21,7 @@ import {
   Link as LinkIcon,
   SpellCheck2,
   X,
+  Plus,
 } from 'lucide-react';
 import {
   checkSpelling,
@@ -155,6 +156,7 @@ export default forwardRef(function TipTapEditor({ content, onChange, userId }, r
   const [menu, setMenu] = useState(null);
   const [dictionaryWords, setDictionaryWords] = useState(() => readSpellDictionary(userId));
   const [dictionaryOpen, setDictionaryOpen] = useState(false);
+  const [dictionaryDraft, setDictionaryDraft] = useState('');
   const issuesRef = useRef([]);
   const checkTimerRef = useRef(null);
   const mountedRef = useRef(true);
@@ -325,6 +327,7 @@ export default forwardRef(function TipTapEditor({ content, onChange, userId }, r
     if (!normalized || /\s/.test(normalized)) return;
     const next = writeSpellDictionary(userId, [...dictionaryWords, normalized]);
     setDictionaryWords(next);
+    setDictionaryDraft('');
     setMenu(null);
     setIssues([]);
     void runCheck();
@@ -484,9 +487,35 @@ export default forwardRef(function TipTapEditor({ content, onChange, userId }, r
               </button>
             )}
           </div>
+          <form
+            className="mb-2 flex items-center gap-1"
+            onSubmit={(event) => {
+              event.preventDefault();
+              addToDictionary(dictionaryDraft);
+            }}
+          >
+            <input
+              value={dictionaryDraft}
+              onChange={(event) => setDictionaryDraft(event.target.value)}
+              placeholder="Добавить слово вручную"
+              aria-label="Добавить слово в словарь"
+              className="glass-input min-w-0 flex-1 !px-2 !py-1 !text-[0.68rem]"
+            />
+            <button
+              type="submit"
+              disabled={!dictionaryDraft.trim()}
+              className="rounded-lg bg-indigo-500/10 p-1.5 text-indigo-700 transition hover:bg-indigo-500/20 disabled:opacity-40 dark:text-indigo-200"
+              title="Добавить слово"
+            >
+              <Plus size={13} />
+            </button>
+          </form>
+          <p className="mb-1.5 text-[0.58rem] leading-snug text-slate-400 dark:text-slate-500">
+            Если у слова нет кнопки в проверке, добавьте его здесь — оно сохранится только у вас.
+          </p>
           {dictionaryWords.length === 0 ? (
             <p className="text-[0.62rem] text-slate-500 dark:text-slate-400">
-              Добавляйте слова из карточки проверки — они сохранятся только у вас.
+              Добавляйте слова из карточки проверки или вручную.
             </p>
           ) : (
             <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
