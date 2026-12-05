@@ -91,6 +91,15 @@ test('внутренние ссылки', () => {
   assert.ok(html.includes('Техническое задание'));
 });
 
+test('голые http-ссылки становятся кликабельными', () => {
+  const html = renderMarkdown(
+    'Полезные ссылки: СУТ ГИС ЦАП: https://cmp-on-atlas.layero.dev/registry/index.html#map.',
+  );
+  assert.ok(html.includes('href="https://cmp-on-atlas.layero.dev/registry/index.html#map"'));
+  assert.ok(html.includes('target="_blank"'));
+  assert.ok(html.includes('</a>.'));
+});
+
 test('таблицы и чек-листы', () => {
   const html = renderMarkdown(
     '| Роль | Ответ |\n| --- | --- |\n| Админ | Всё |\n\n- [x] готово\n- [ ] в работе',

@@ -134,6 +134,22 @@ function inline(text, ctx) {
     },
   );
 
+  // Голые http(s)-ссылки: вставляются из буфера/сообщений без Markdown-разметки.
+  // Знаки препинания в конце ссылки оставляем текстом, а не частью href.
+  source = source.replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, (match, prefix, rawUrl) => {
+    let url = rawUrl;
+    let trailing = '';
+    while (/[.,;:!?]$/.test(url)) {
+      trailing = url.slice(-1) + trailing;
+      url = url.slice(0, -1);
+    }
+    const href = safeUrl(url);
+    if (!href) return match;
+    return `${prefix}${keep(
+      `<a href="${escapeHtml(href)}" target="_blank" rel="noreferrer noopener">${escapeHtml(url)}</a>`,
+    )}${trailing}`;
+  });
+
   // Упоминания сотрудников.
   source = source.replace(/@\[([^\]]+)\]\(user:([0-9a-fA-F-]{36})\)/g, (match, name, id) =>
     keep(`<span class="wiki-mention" data-user-id="${escapeHtml(id)}">@${escapeHtml(name)}</span>`),
