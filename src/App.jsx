@@ -859,7 +859,13 @@ export default function App() {
       setProfileSchema((prev) => mergeFields(prev, profileFields([...profileRows, ...(profile ? [profile] : [])])));
       setBanner('');
     } catch (error) {
-      setBanner(`Ошибка базы данных: ${error.message}`);
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const networkFailure = offline || /Failed to fetch|NetworkError|Load failed|fetch failed/i.test(String(error?.message || ''));
+      setBanner(
+        networkFailure
+          ? 'Нет подключения к интернету. Показана сохранённая версия приложения; данные могут быть неактуальны. Проверьте сеть и нажмите «Обновить».'
+          : `Не удалось загрузить данные: ${error.message}`,
+      );
     } finally {
       setLoading(false);
     }
@@ -3391,10 +3397,17 @@ export default function App() {
       />
       )}
 
-      {isMobile && isOffline && (
+      {isOffline && (
         <div className="mobile-offline" role="status">
           <WifiOff size={14} />
-          Нет интернета — показываем последние загруженные данные
+          <span className="flex-1">Нет интернета — показана сохранённая версия приложения. Данные могут быть неактуальны.</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-md bg-white/15 px-2 py-0.5 text-[0.65rem] font-semibold text-white transition hover:bg-white/25"
+          >
+            Обновить
+          </button>
         </div>
       )}
 
@@ -3420,6 +3433,14 @@ export default function App() {
           <div className="flex items-start gap-2 rounded-2xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 backdrop-blur dark:text-rose-300">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" />
             <span className="flex-1">{banner}</span>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded px-1.5 py-0.5 text-[0.65rem] font-semibold transition hover:bg-rose-500/15"
+              title="Обновить страницу"
+            >
+              Обновить
+            </button>
             <button
               type="button"
               onClick={() => setBanner('')}

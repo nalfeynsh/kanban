@@ -67,6 +67,8 @@ export default function LoginPage() {
     return info ? `${info.title}. ${info.text}` : '';
   });
   const [successMsg, setSuccessMsg] = useState('');
+  const [pendingConfirmEmail, setPendingConfirmEmail] = useState('');
+  const [resending, setResending] = useState(false);
   const [showDiag, setShowDiag] = useState(() => Boolean(readOAuthError()));
   const [copied, setCopied] = useState('');
 
@@ -122,6 +124,24 @@ export default function LoginPage() {
     setMode(isLogin ? 'register' : 'login');
     setErrorMsg('');
     setSuccessMsg('');
+    setPendingConfirmEmail('');
+  };
+
+  const resendConfirmation = async () => {
+    if (!pendingConfirmEmail || resending) return;
+    setResending(true);
+    setErrorMsg('');
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: pendingConfirmEmail,
+      options: { emailRedirectTo: authRedirectUrl() },
+    });
+    setResending(false);
+    if (error) {
+      setErrorMsg(translateError(error.message));
+      return;
+    }
+    setSuccessMsg('Письмо отправлено повторно. Проверьте почту и перейдите по ссылке.');
   };
 
   const handleYandexLogin = async () => {
@@ -208,12 +228,20 @@ export default function LoginPage() {
         if (error) {
           setErrorMsg(translateError(error.message));
         } else if (signUpData?.session) {
+          setPendingConfirmEmail('');
           setSuccessMsg('Аккаунт создан. Вы вошли в сервис.');
           setPassword('');
           setPasswordRepeat('');
           window.history.replaceState({}, '', window.location.pathname);
         } else {
-          setSuccessMsg('Аккаунт создан. Теперь войдите с этой почтой и паролем.');
+          const alreadyRegistered = Array.isArray(signUpData?.user?.identities)
+            && signUpData.user.identities.length === 0;
+          if (alreadyRegistered) {
+            setErrorMsg('Пользователь с такой почтой уже зарегистрирован. Войдите или попросите администратора создать ссылку сброса пароля.');
+          } else {
+            setPendingConfirmEmail(registrationEmail);
+            setSuccessMsg('Аккаунт создан. Подтвердите почту по ссылке из письма — после этого можно войти.');
+          }
           setPassword('');
           setPasswordRepeat('');
           window.history.replaceState({}, '', window.location.pathname);
@@ -416,6 +444,18 @@ export default function LoginPage() {
                 <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
                 <span>{successMsg}</span>
               </div>
+            )}
+
+            {pendingConfirmEmail && (
+              <button
+                type="button"
+                onClick={resendConfirmation}
+                disabled={resending}
+                className="glass-btn flex w-full items-center justify-center gap-1.5 !py-2 !text-xs disabled:opacity-60"
+              >
+                {resending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                {resending ? 'Отправляем…' : 'Отправить письмо повторно'}
+              </button>
             )}
 
             <button type="submit" disabled={loading || (!isLogin && inviteState === 'invalid')} className="glass-btn glass-btn-primary w-full !py-2.5">

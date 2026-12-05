@@ -86,7 +86,7 @@ export async function fetchSpaces() {
   return { spaces: Array.isArray(data) ? data : [], error };
 }
 
-export async function fetchPageSummaries(projectId = null) {
+export async function fetchPageSummaries(projectId = null, allProjects = false) {
   const teamQuery = supabase
     .from('wiki_pages')
     .select(PAGE_FIELDS)
@@ -95,15 +95,22 @@ export async function fetchPageSummaries(projectId = null) {
     .order('sort_order', { ascending: true })
     .limit(1000);
 
-  const projectQuery = projectId
+  const projectQuery = allProjects
     ? supabase
         .from('wiki_pages')
         .select(PAGE_FIELDS)
-        .eq('project_id', projectId)
         .is('deleted_at', null)
         .order('sort_order', { ascending: true })
-        .limit(1000)
-    : Promise.resolve({ data: [], error: null });
+        .limit(2000)
+    : projectId
+      ? supabase
+          .from('wiki_pages')
+          .select(PAGE_FIELDS)
+          .eq('project_id', projectId)
+          .is('deleted_at', null)
+          .order('sort_order', { ascending: true })
+          .limit(1000)
+      : Promise.resolve({ data: [], error: null });
 
   const [team, project] = await Promise.all([teamQuery, projectQuery]);
   const error = team.error || project.error;

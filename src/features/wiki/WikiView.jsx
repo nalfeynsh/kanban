@@ -198,14 +198,20 @@ export default function WikiView({
     };
   }, [isMobile, createState, trashOpen, sidebarOpen, activePageId]);
 
+  const globalEditor = ['admin', 'manager', 'deputy'].includes(profile?.role);
+  const canEditSpace = useCallback((space) => {
+    if (!space) return false;
+    if (space.project_id === null) return true;
+    if (space.project_id === projectId) return canEditProject;
+    return globalEditor;
+  }, [canEditProject, globalEditor, projectId]);
+
   const activeSpace = useMemo(
     () => spaces.find((space) => space.id === activeSpaceId) || null,
     [spaces, activeSpaceId],
   );
 
-  const canEditActive = !activeSpace ? false : activeSpace.project_id === null
-    ? true
-    : canEditProject;
+  const canEditActive = canEditSpace(activeSpace);
 
   const applySpaceChoice = useCallback((spaceId) => {
     setActiveSpaceId(spaceId);
@@ -237,7 +243,7 @@ export default function WikiView({
 
     const [spacesResult, pagesResult, favoritesResult] = await Promise.all([
       fetchSpaces(),
-      fetchPageSummaries(projectId),
+      fetchPageSummaries(projectId, true),
       fetchFavorites(userId),
     ]);
 
@@ -249,8 +255,11 @@ export default function WikiView({
       return;
     }
 
+    const spacesWithPages = new Set(pagesResult.pages.map((page) => page.space_id));
     const visibleSpaces = spacesResult.spaces.filter(
-      (space) => space.project_id === null || space.project_id === projectId,
+      (space) => space.project_id === null
+        || space.project_id === projectId
+        || spacesWithPages.has(space.id),
     );
     setSpaces(visibleSpaces);
     setPages(pagesResult.pages);
@@ -562,7 +571,7 @@ export default function WikiView({
       return;
     }
     setTrashPages((prev) => prev.filter((item) => item.id !== page.id));
-    const { pages: rows } = await fetchPageSummaries(projectId);
+    const { pages: rows } = await fetchPageSummaries(projectId, true);
     setPages(rows);
     notify(`«${page.title}» восстановлена`, 'success');
   };
@@ -600,7 +609,7 @@ export default function WikiView({
   };
 
   const refreshWorkspace = async () => {
-    const { pages: rows, error: pagesError } = await fetchPageSummaries(projectId);
+    const { pages: rows, error: pagesError } = await fetchPageSummaries(projectId, true);
     if (pagesError) {
       notify(wikiErrorText(pagesError), 'error');
       return;
@@ -774,13 +783,7 @@ export default function WikiView({
             members={members}
             userId={userId}
             profile={profile}
-            canEdit={
-              activePage.space_id === activeSpaceId
-                ? canEditActive
-                : (spaces.find((space) => space.id === activePage.space_id)?.project_id
-                    ? canEditProject
-                    : true)
-            }
+            canEdit={canEditSpace(spaces.find((space) => space.id === activePage.space_id) || null)}
             favorite={favorites.has(activePage.id)}
             isMobile={isMobile}
             onBack={() => setSidebarOpen(true)}

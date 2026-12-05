@@ -11,6 +11,29 @@ const RUNTIME = `${VERSION}-runtime`;
 
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png'];
 
+const OFFLINE_HTML = `<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Нет подключения — Мой Канбан</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f1f5f9; color: #0f172a; font: 16px/1.5 Arial, sans-serif; }
+      main { max-width: 32rem; margin: 1rem; padding: 2rem; border: 1px solid #cbd5e1; border-radius: 1.5rem; background: #fff; box-shadow: 0 20px 50px rgba(15, 23, 42, .12); }
+      h1 { margin: 0 0 .5rem; font-size: 1.25rem; }
+      p { margin: 0 0 1.25rem; color: #475569; }
+      button { border: 0; border-radius: .75rem; padding: .7rem 1rem; background: #4f46e5; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Нет подключения к интернету</h1>
+      <p>Приложение загружено из кэша, но страницу не удалось получить с сервера. Проверьте сеть и повторите попытку.</p>
+      <button type="button" onclick="location.reload()">Повторить</button>
+    </main>
+  </body>
+</html>`;
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -78,7 +101,10 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(async () => (await caches.match('/')) || Response.error()),
+        .catch(async () => (await caches.match('/')) || new Response(OFFLINE_HTML, {
+          status: 503,
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+        })),
     );
     return;
   }
